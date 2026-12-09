@@ -17,4 +17,6 @@ COPY apps/extension/platforms ./extension/platforms
 
 USER pwuser
 EXPOSE 3100
-CMD ["xvfb-run", "--auto-servernum", "--server-args=-screen 0 1280x800x24", "node", "src/index.ts"]
+# Xvfb runs in the background and Node replaces the shell, so stop signals (docker stop, Fly) reach the bot and it leaves the meeting cleanly.
+ENV DISPLAY=:99
+CMD ["sh", "-c", "Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & exec node src/index.ts"]
