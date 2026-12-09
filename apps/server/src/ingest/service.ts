@@ -27,7 +27,8 @@ export function senderIdentity(m: NormalizedChatMessage): { key: string; strengt
   if (m.connector === 'meetdo' && m.senderId) return { key: `device:${m.senderId}`, strength: 'name' };
   if (m.senderId) return { key: `id:${m.connector}:${m.senderId}`, strength: 'id' };
   if (m.senderEmail) return { key: `email:${m.senderEmail.trim().toLowerCase()}`, strength: 'email' };
-  return { key: `name:${normalizeName(m.senderName) || m.senderName}`, strength: 'name' };
+  // Names are only unique within one platform: "Alex" on YouTube and "Alex" on Twitch are two people.
+  return { key: `name:${m.connector}:${normalizeName(m.senderName) || m.senderName}`, strength: 'name' };
 }
 
 export interface IngestResult {

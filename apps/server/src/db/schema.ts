@@ -141,6 +141,8 @@ export const nominationRounds = sqliteTable(
     category: text('category').notNull(),
     state: text('state', { enum: ['draft', 'open', 'paused', 'closed', 'locked'] }).notNull().default('draft'),
     openedAt: integer('opened_at'),
+    /** Start of the current open window; reset on every reopen so chat sent while closed never counts. */
+    windowStart: integer('window_start'),
     closedAt: integer('closed_at'),
     position: integer('position').notNull().default(0),
     createdAt: createdAt(),

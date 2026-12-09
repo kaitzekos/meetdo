@@ -12,7 +12,10 @@ export class AudienceThrottle {
   private recentByIp = new Map<string, number[]>();
   private lastSweep = 0;
 
-  constructor(private readonly deviceGapMs = DEVICE_GAP_MS) {}
+  constructor(
+    private readonly deviceGapMs = DEVICE_GAP_MS,
+    private readonly perIpPerMinute = PER_IP_PER_MINUTE,
+  ) {}
 
   allow(eventId: string, deviceId: string, ip: string, now: number): boolean {
     this.sweep(now);
@@ -20,7 +23,7 @@ export class AudienceThrottle {
     if (now - (this.lastByDevice.get(deviceKey) ?? -Infinity) < this.deviceGapMs) return false;
     const ipKey = `${eventId}:${ip}`;
     const recent = (this.recentByIp.get(ipKey) ?? []).filter((t) => now - t < WINDOW_MS);
-    if (recent.length >= PER_IP_PER_MINUTE) return false;
+    if (recent.length >= this.perIpPerMinute) return false;
     recent.push(now);
     this.recentByIp.set(ipKey, recent);
     this.lastByDevice.set(deviceKey, now);

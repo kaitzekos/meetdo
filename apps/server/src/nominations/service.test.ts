@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { createEvent } from '../events/service';
+import { createEvent, deleteEvent } from '../events/service';
 import { ingestMessages } from '../ingest/service';
 import { testContext } from '../test/helpers';
 import { submissions } from '../db/schema';
@@ -144,5 +144,57 @@ describe('nominations from chat', () => {
     const id = ctx.db.select({ id: submissions.id }).from(submissions).get()!.id;
     removeSubmission(ctx, id);
     expect(snapshot(ctx, round.id).stats.validNominations).toBe(0);
+  });
+});
+
+describe('round lifecycle edge cases', () => {
+  it('does not crash when a round is deleted while a live update is pending', () => {
+    vi.useFakeTimers();
+    try {
+      const { ctx, event, round, say } = setup('Byron Lazine');
+      ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine')]);
+      deleteRound(ctx, round.id, 'admin');
+      const r2 = createRound(ctx, event.id, 'Second', 'Eric Simon');
+      setRoundState(ctx, r2.id, 'open');
+      ingestMessages(ctx, event.id, [say('Bo', 'Eric Simon')]);
+      deleteEvent(ctx, event.id);
+      expect(() => vi.runAllTimers()).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores chat sent while the round was closed, even if it arrives after a reopen', () => {
+    const { ctx, event, round, say, advance, at } = setup('Byron Lazine\nEric Simon');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine')]);
+    setRoundState(ctx, round.id, 'closed');
+    advance(60_000);
+    const sentWhileClosed = at();
+    advance(60_000);
+    setRoundState(ctx, round.id, 'open');
+    ingestMessages(ctx, event.id, [say('Bo', 'Eric Simon', { sentAt: sentWhileClosed }), say('Cy', 'Eric Simon')]);
+    expect(snapshot(ctx, round.id).leaderboard.map((r) => [r.name, r.count])).toEqual([
+      ['Byron Lazine', 1],
+      ['Eric Simon', 1],
+    ]);
+  });
+
+  it('reuses an existing nominee when a review item is resolved with a name already on the list', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine\nByron Smith');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron')]);
+    const item = snapshot(ctx, round.id).review[0]!;
+    resolveSubmission(ctx, item.submissionId, { newName: 'byron lazine' });
+    const board = snapshot(ctx, round.id).leaderboard;
+    expect(board.filter((r) => r.name.toLowerCase() === 'byron lazine')).toHaveLength(1);
+    expect(board.find((r) => r.name === 'Byron Lazine')?.count).toBe(1);
+  });
+
+  it('treats the same display name on two platforms as two people', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine\nEric Simon');
+    ingestMessages(ctx, event.id, [
+      say('Alex', 'Byron Lazine', { connector: 'extension' }),
+      say('Alex', 'Eric Simon', { connector: 'import' }),
+    ]);
+    expect(snapshot(ctx, round.id).stats.uniqueParticipants).toBe(2);
   });
 });

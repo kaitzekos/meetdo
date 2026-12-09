@@ -108,7 +108,7 @@ function roundSubmissions(ctx: AppContext, roundId: string) {
     .from(submissions)
     .innerJoin(rawMessages, eq(rawMessages.id, submissions.rawMessageId))
     .where(eq(submissions.roundId, roundId))
-    .orderBy(asc(rawMessages.sentAt))
+    .orderBy(asc(rawMessages.sentAt), asc(rawMessages.receivedAt), asc(rawMessages.id))
     .all();
 }
 
@@ -172,6 +172,8 @@ const pending = new Map<string, ReturnType<typeof setTimeout>>();
 export function publish(ctx: AppContext, eventId: string, roundId: string, immediate = false): void {
   const send = () => {
     pending.delete(roundId);
+    // The round (or its event) may have been deleted while this push waited.
+    if (!getRound(ctx, roundId)) return;
     const snap = snapshot(ctx, roundId);
     ctx.bus.toStaff(eventId, 'nominations:snapshot', snap);
     ctx.bus.toEvent(eventId, 'nominations:board', {
@@ -211,6 +213,7 @@ export function createRound(ctx: AppContext, eventId: string, category: string, 
     category: category.trim() || `Round ${position + 1}`,
     state: 'draft',
     openedAt: null,
+    windowStart: null,
     closedAt: null,
     position,
     createdAt: ctx.now(),
@@ -243,6 +246,7 @@ export function setRoundState(ctx: AppContext, roundId: string, state: RoundStat
   const patch: Partial<RoundRow> = { state };
   if (state === 'open') {
     if (!round.openedAt) patch.openedAt = ctx.now();
+    if (round.state !== 'open') patch.windowStart = ctx.now();
     patch.closedAt = null;
     // One open round per event: chat cannot say which category it means.
     ctx.db
@@ -281,7 +285,8 @@ export function duplicateRound(ctx: AppContext, roundId: string, targetEventId?:
 /** Turns one chat message into a submission for the open round, if any. */
 export function submitFromMessage(ctx: AppContext, eventId: string, msg: RawMessage): boolean {
   const round = openRoundFor(ctx, eventId);
-  if (!round || (round.openedAt && msg.sentAt < round.openedAt - 5_000)) return false;
+  const windowStart = round?.windowStart ?? round?.openedAt;
+  if (!round || (windowStart && msg.sentAt < windowStart - 5_000)) return false;
 
   const candidate = extractCandidate(msg.text);
   const id = newId();
@@ -344,10 +349,20 @@ export interface AiDecision {
   reason: string;
 }
 
+/** source nominee id -> merge target, for AI answers already in flight when the merge happened. */
+const mergedInto = new Map<string, string>();
+function followMerges(id: string): string {
+  for (let hops = 0; mergedInto.has(id) && hops < 50; hops++) id = mergedInto.get(id)!;
+  return id;
+}
+
 /** Applies AI decisions to pending submissions. */
 export function applyAiDecisions(ctx: AppContext, roundId: string, decisions: AiDecision[]): void {
   const round = getRound(ctx, roundId);
   if (!round) return;
+  // Locked results are final: answers that arrive after the lock change nothing.
+  if (round.state === 'locked')
+    return releasePendingToRules(ctx, roundId, decisions.map((d) => d.submissionId), 'round was locked before the AI answered');
   for (const d of decisions) {
     const sub = ctx.db.select().from(submissions).where(eq(submissions.id, d.submissionId)).get();
     if (!sub || sub.status !== 'pending') continue;
@@ -355,10 +370,12 @@ export function applyAiDecisions(ctx: AppContext, roundId: string, decisions: Ai
     let status: 'valid' | 'ambiguous' | 'ignored' = 'ambiguous';
     let nomineeId: string | null = null;
     let suggestedName: string | null = null;
+    // The AI saw the list before the call; a nominee merged away since then lives on in its target.
+    const aiNomineeId = d.nomineeId ? followMerges(d.nomineeId) : null;
 
     if (!d.isNomination) status = d.confidence >= AUTO_APPLY_CONFIDENCE ? 'ignored' : 'ambiguous';
-    else if (d.nomineeId && known.some((k) => k.id === d.nomineeId)) {
-      nomineeId = d.nomineeId;
+    else if (aiNomineeId && known.some((k) => k.id === aiNomineeId)) {
+      nomineeId = aiNomineeId;
       status = d.confidence >= AUTO_APPLY_CONFIDENCE ? 'valid' : 'ambiguous';
     } else if (d.name) {
       // Re-check against nominees created earlier in this batch so one person is not created twice.
@@ -366,7 +383,7 @@ export function applyAiDecisions(ctx: AppContext, roundId: string, decisions: Ai
       if (again.kind === 'match' && again.confidence >= 0.94) {
         nomineeId = again.nomineeId;
         status = d.confidence >= AUTO_APPLY_CONFIDENCE ? 'valid' : 'ambiguous';
-      } else if (d.confidence >= AUTO_APPLY_CONFIDENCE && round.state !== 'locked') {
+      } else if (d.confidence >= AUTO_APPLY_CONFIDENCE) {
         nomineeId = addNomineeRow(ctx, roundId, d.name, [], 'ai');
         status = 'valid';
       } else suggestedName = d.name;
@@ -427,7 +444,7 @@ export function resolveSubmission(
     ctx.db.update(submissions).set({ status: 'ignored', decidedBy: 'operator', reason: 'ignored by operator' }).where(eq(submissions.id, submissionId)).run();
   } else {
     const nomineeId =
-      'nomineeId' in decision ? decision.nomineeId : addNomineeRow(ctx, round.id, decision.newName.trim(), [], 'operator');
+      'nomineeId' in decision ? decision.nomineeId : addNominee(ctx, round.id, decision.newName);
     if (!knownNominees(ctx, round.id).some((k) => k.id === nomineeId)) throw new NominationError('Nominee not found', 404);
     ctx.db
       .update(submissions)
@@ -468,6 +485,7 @@ export function mergeNominees(ctx: AppContext, roundId: string, sourceId: string
     tx.insert(nomineeAliases).values({ id: newId(), nomineeId: targetId, alias: source.name, source: 'merge' }).run();
     tx.delete(nominees).where(eq(nominees.id, sourceId)).run();
   });
+  mergedInto.set(sourceId, targetId);
   publish(ctx, round.eventId, roundId, true);
 }
 
@@ -487,6 +505,8 @@ export function deleteRound(ctx: AppContext, roundId: string, role: Role): void 
   if (round.state === 'locked' && role !== 'admin')
     throw new NominationError('This round is locked. Only the event admin can delete it.', 403);
   ctx.db.delete(nominationRounds).where(eq(nominationRounds.id, roundId)).run();
+  clearTimeout(pending.get(roundId));
+  pending.delete(roundId);
   ctx.bus.toStaff(round.eventId, 'nominations:rounds', listRounds(ctx, round.eventId));
 }
 

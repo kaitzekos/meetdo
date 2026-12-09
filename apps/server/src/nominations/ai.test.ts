@@ -4,7 +4,7 @@ import { createEvent } from '../events/service';
 import { ingestMessages } from '../ingest/service';
 import { testContext } from '../test/helpers';
 import { registerNominationsRouter } from './router';
-import { applyAiDecisions, createRound, releasePendingToRules, setAiQueue, setRoundState, snapshot, type AiQueue } from './service';
+import { applyAiDecisions, createRound, mergeNominees, releasePendingToRules, setAiQueue, setRoundState, snapshot, type AiQueue } from './service';
 
 beforeAll(() => registerNominationsRouter());
 afterEach(() => setAiQueue(null));
@@ -78,5 +78,29 @@ describe('AI matching path', () => {
     // A late AI answer for an item already released is ignored.
     applyAiDecisions(ctx, round.id, [{ submissionId: idFor('Byron'), isNomination: true, nomineeId: null, name: 'Byron Lazine', confidence: 0.99, reason: 'late' }]);
     expect(snapshot(ctx, round.id).review).toHaveLength(1);
+  });
+});
+
+describe('AI answers that arrive late', () => {
+  it('changes nothing once the round is locked', () => {
+    const { ctx, round, send, idFor, nominee } = setup();
+    send('Eve', 'Priya Natarajan for sure');
+    const sid = idFor('Priya Natarajan for sure');
+    setRoundState(ctx, round.id, 'locked');
+    const byron = snapshot(ctx, round.id).leaderboard.find((r) => r.name === 'Byron Lazine')!;
+    applyAiDecisions(ctx, round.id, [{ submissionId: sid, isNomination: true, nomineeId: byron.nomineeId, name: null, confidence: 0.97, reason: '' }]);
+    expect(nominee('Byron Lazine')?.count).toBe(0);
+    expect(snapshot(ctx, round.id).stats.validNominations).toBe(0);
+  });
+
+  it('follows a nominee that was merged away while the AI was thinking', () => {
+    const { ctx, round, send, idFor, nominee } = setup();
+    send('Bo', 'that guy from the Tuesday podcast');
+    const board = snapshot(ctx, round.id).leaderboard;
+    const smith = board.find((r) => r.name === 'Byron Smith')!;
+    const eric = board.find((r) => r.name === 'Eric Simon')!;
+    mergeNominees(ctx, round.id, smith.nomineeId, eric.nomineeId);
+    applyAiDecisions(ctx, round.id, [{ submissionId: idFor('that guy from the Tuesday podcast'), isNomination: true, nomineeId: smith.nomineeId, name: null, confidence: 0.97, reason: '' }]);
+    expect(nominee('Eric Simon')?.count).toBe(1);
   });
 });

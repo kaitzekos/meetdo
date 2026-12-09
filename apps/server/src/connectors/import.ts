@@ -35,17 +35,24 @@ export function parseChatLog(input: string, baseDate: Date): NormalizedChatMessa
     });
   };
 
-  const zoom = /^(\d{1,2}:\d{2}(?::\d{2})?)\s+From\s+(.+?)(?:\s+to\s+(.+?))?\s*:\s*(.*)$/i;
+  // Zoom: "10:01:23 From Jane Doe to Everyone: text". Only the prefix is a regex; the rest is split by hand,
+  // because a single regex with lazy groups backtracks for minutes on a long crafted line.
+  const zoomPrefix = /^(\d{1,2}:\d{2}(?::\d{2})?)\s+From\s+/i;
   const generic = /^(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([^:]{1,80}?):\s+(.+)$/;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!.trim();
     if (!line) continue;
-    const z = zoom.exec(line);
-    if (z) {
-      let text = z[4] ?? '';
+    const z = zoomPrefix.exec(line);
+    const rest = z ? line.slice(z[0].length) : '';
+    const colon = rest.indexOf(':');
+    const head = colon > 0 ? rest.slice(0, colon) : '';
+    const to = head.search(/\sto\s/i);
+    const sender = (to >= 0 ? head.slice(0, to) : head).trim();
+    if (z && sender) {
+      let text = rest.slice(colon + 1).trim();
       // Newer Zoom files put the message on the following indented line(s).
       while (!text && i + 1 < lines.length && /^\s+\S/.test(lines[i + 1]!)) text = lines[++i]!.trim();
-      push(z[1]!, z[2]!, text, i);
+      push(z[1]!, sender, text, i);
       continue;
     }
     const g = generic.exec(line);

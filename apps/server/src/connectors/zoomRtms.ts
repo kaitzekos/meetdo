@@ -67,6 +67,20 @@ export function parseRtmsStarted(body: { event?: unknown; payload?: unknown }): 
   return { idField, uuid, streamId, serverUrl };
 }
 
+/**
+ * RTMS servers are Zoom's own wss hosts. The webhook that names them is signed with a secret the connector's
+ * creator chose, so anything else is refused: otherwise the server could be pointed at internal addresses.
+ */
+export function isZoomRtmsUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    return u.protocol === 'wss:' && ['zoom.us', 'zoomgov.com'].some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
 /** Stream id from an rtms_stopped webhook body. */
 export function parseRtmsStopped(body: { event?: unknown; payload?: unknown }): string | null {
   if (typeof body.event !== 'string' || !RTMS_STOPPED.has(body.event)) return null;
@@ -210,6 +224,10 @@ export function startRtmsStream(opts: RtmsStreamOptions): { stop(reason?: string
   };
 
   const dial = (url: string): Socket | null => {
+    if (!isZoomRtmsUrl(url)) {
+      fail(`Refused ${url}: RTMS servers must be wss:// addresses on zoom.us`, true);
+      return null;
+    }
     try {
       return connect(url);
     } catch (err) {

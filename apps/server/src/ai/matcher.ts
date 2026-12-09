@@ -51,13 +51,18 @@ export class ClaudeMatcher implements AiQueue {
 
   constructor(
     private readonly ctx: AppContext,
-    private readonly opts = { delayMs: 400, maxBatch: 40 },
+    private readonly opts = { delayMs: 400, maxBatch: 40, maxQueued: 400 },
   ) {
     this.client = new Anthropic({ timeout: 20_000, maxRetries: 1 });
   }
 
   enqueue(item: QueueItem): void {
     const q = this.queues.get(item.roundId) ?? [];
+    // A flood (or someone spamming the audience form) must not queue unbounded paid calls: overflow goes to people.
+    if (q.length >= this.opts.maxQueued) {
+      releasePendingToRules(this.ctx, item.roundId, [item.submissionId], 'AI busy; please review');
+      return;
+    }
     q.push(item);
     this.queues.set(item.roundId, q);
     if (q.length >= this.opts.maxBatch) this.flushSoon(item.roundId, 0);

@@ -13,6 +13,7 @@ import {
   updateSettings,
 } from '../../events/service';
 import { HttpError, requireStaff } from '../../http/auth';
+import { missLimiter } from '../../http/missLimiter';
 import type { MeetdoModule } from '../types';
 
 const settingsPatch = z
@@ -24,6 +25,9 @@ const settingsPatch = z
     audienceNominations: z.boolean(),
   })
   .partial();
+
+/** Wrong codes per IP. Right codes get a high limit, since a whole room may join from one venue Wi-Fi. */
+const codeMisses = missLimiter(30, 10 * 60_000);
 
 export const eventsModule: MeetdoModule = {
   name: 'events',
@@ -41,9 +45,13 @@ export const eventsModule: MeetdoModule = {
       publicUrl: ctx.config.publicUrl,
     }));
 
-    app.get<{ Params: { code: string } }>('/api/events/by-code/:code', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    app.get<{ Params: { code: string } }>('/api/events/by-code/:code', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req) => {
+      if (codeMisses.blocked(req.ip, ctx.now())) throw new HttpError(429, 'Too many wrong codes from this network. Wait a few minutes and try again.');
       const event = getEventByCode(ctx, req.params.code.replace(/\D/g, ''));
-      if (!event) throw new HttpError(404, 'No event with that code. Check the number and try again.');
+      if (!event) {
+        codeMisses.miss(req.ip, ctx.now());
+        throw new HttpError(404, 'No event with that code. Check the number and try again.');
+      }
       return { event: toPublic(event), settings: readSettings(event) };
     });
 

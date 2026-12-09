@@ -137,6 +137,22 @@ export function matchCandidate(candidate: string, known: KnownNominee[]): MatchR
       };
   }
 
+  // "Byron L": first name plus last initial. Counts when one nominee fits; never becomes a new name on its own.
+  if (tokens.length === 2 && tokens[1]!.length === 1) {
+    const [first, initial] = tokens as [string, string];
+    const hits = forms.filter((f) =>
+      f.forms.some((form) => {
+        const parts = form.split(' ');
+        return parts.length >= 2 && parts[0] === first && parts[parts.length - 1]!.startsWith(initial);
+      }),
+    );
+    if (hits.length === 1 && hits[0])
+      return { kind: 'match', nomineeId: hits[0].id, confidence: 0.88, reason: 'first name and last initial' };
+    if (hits.length > 1)
+      return { kind: 'ambiguous', candidateIds: hits.map((h) => h.id), confidence: 0.5, reason: `"${candidate}" matches ${hits.length} nominees` };
+    return { kind: 'new', name: displayName(candidate), confidence: 0.6, reason: 'first name and initial only' };
+  }
+
   const scored = forms
     .map((f) => ({ id: f.id, score: Math.max(...f.forms.map((form) => jaroWinkler(form, n))) }))
     .sort((x, y) => y.score - x.score);

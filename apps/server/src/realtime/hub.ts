@@ -2,12 +2,14 @@ import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import type { AppContext, Broadcaster } from '../context';
-import { getEvent, roleFor, readActiveItem, readSettings, toPublic } from '../events/service';
+import { getEvent, markActive, roleFor, readActiveItem, readSettings, toPublic } from '../events/service';
 import type { MeetdoModule, SocketSession } from '../modules/types';
+import { burstGuard } from './burstGuard';
 
 const handshake = z.object({
   eventId: z.string().min(1).max(64),
-  deviceId: z.string().min(8).max(64),
+  // Letters, digits, _ and - only, so an audience device can never pose as a chat sender ("chat:name:...").
+  deviceId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   token: z.string().max(200).optional().nullable(),
 });
 
@@ -60,6 +62,7 @@ export function createHub(httpServer: HttpServer, getCtx: () => AppContext, modu
     if (!event) return next(new Error('event-not-found'));
     const role = roleFor(event, parsed.data.token ?? null);
     if (parsed.data.token && !role) return next(new Error('bad-token'));
+    markActive(getCtx(), event);
     socket.data = { eventId: event.id, deviceId: parsed.data.deviceId, role } satisfies SocketSession;
     next();
   });
@@ -69,8 +72,12 @@ export function createHub(httpServer: HttpServer, getCtx: () => AppContext, modu
     socket.join(`event:${session.eventId}`);
     if (session.role) socket.join(`staff:${session.eventId}`);
     socket.emit('hello', snapshotFor(session));
+    // Snapshots are the heaviest read. Normal clients always get a fresh one; a client asking in a burst gets the last.
+    const burst = burstGuard();
+    let last: ReturnType<typeof snapshotFor> = null;
     socket.on('resync', (ack?: (s: unknown) => void) => {
-      const snap = snapshotFor(session);
+      if (burst(Date.now()) || !last) last = snapshotFor(session);
+      const snap = last;
       if (typeof ack === 'function') ack(snap);
       else socket.emit('hello', snap);
     });

@@ -27,3 +27,21 @@ describe('parseChatLog', () => {
     expect(new Set(a.map((m) => m.platformMessageId)).size).toBe(2);
   });
 });
+
+describe('parseChatLog on hostile input', () => {
+  it('parses long crafted Zoom lines in linear time', () => {
+    const lines = [
+      '1:00 From ' + ' '.repeat(200_000) + 'x',
+      '1:00 From ' + ' to'.repeat(50_000) + 'x',
+      '1:00 From ' + 'a '.repeat(100_000) + ': hi',
+    ].join('\n');
+    const t0 = performance.now();
+    parseChatLog(lines, new Date(0));
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it('still reads the sender before "to"', () => {
+    const [m] = parseChatLog('10:01:23 From Jane Doe to Everyone: Byron Lazine', new Date(0));
+    expect(m).toMatchObject({ senderName: 'Jane Doe', text: 'Byron Lazine' });
+  });
+});

@@ -66,6 +66,18 @@ describe('matchCandidate', () => {
     expect(r.kind).toBe('ambiguous');
     expect(r.confidence).toBeLessThan(0.85);
   });
+  it('matches first name plus last initial when only one nominee fits', () => {
+    expect(matchCandidate('Byron L', known)).toMatchObject({ kind: 'match', nomineeId: 'b' });
+    expect(matchCandidate('Byron L.', known)).toMatchObject({ kind: 'match', nomineeId: 'b' });
+    const two = [...known, { id: 'b2', name: 'Byron Lane', aliases: [] }];
+    expect(matchCandidate('Byron L', two).kind).toBe('ambiguous');
+    expect(matchCandidate('Byron S', [...known, { id: 'b2', name: 'Byron Smith', aliases: [] }])).toMatchObject({ kind: 'match', nomineeId: 'b2' });
+  });
+  it('never turns a first name and initial into a new nominee on its own', () => {
+    const r = matchCandidate('Maria K', known);
+    expect(r.kind).toBe('new');
+    expect(r.confidence).toBeLessThan(0.85);
+  });
   it('matches small typos', () => {
     expect(matchCandidate('Byron Lazzine', known)).toMatchObject({ kind: 'match', nomineeId: 'b' });
   });

@@ -1,0 +1,1 @@
+ALTER TABLE `nomination_rounds` ADD `window_start` integer;

@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext, Role } from '../context';
-import { getEvent, roleFor } from '../events/service';
+import { getEvent, markActive, roleFor } from '../events/service';
 
 export class HttpError extends Error {
   constructor(
@@ -23,6 +23,7 @@ export function requireStaff(ctx: AppContext, req: FastifyRequest, eventId: stri
   if (!event) throw new HttpError(404, 'Event not found');
   const role = roleFor(event, bearer(req));
   if (!role || !roles.includes(role)) throw new HttpError(role ? 403 : 401, role ? 'Not allowed for your role' : 'Missing or invalid token');
+  markActive(ctx, event);
   return { event, role };
 }
 

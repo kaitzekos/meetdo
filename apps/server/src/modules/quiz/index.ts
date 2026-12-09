@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { quizActions, quizSaveSchema, type QuizSync } from '@meetdo/shared';
 import type { FastifyRequest } from 'fastify';
+import { clientIp } from '../../http/clientIp';
+import { burstGuard } from '../../realtime/burstGuard';
+import { AudienceThrottle } from '../../nominations/audienceThrottle';
 import type { AppContext } from '../../context';
 import { getEvent, readActiveItem } from '../../events/service';
 import { HttpError, requireStaff } from '../../http/auth';
@@ -35,6 +38,9 @@ function sync(ctx: AppContext, session: SocketSession, quizId?: string): QuizSyn
   return quiz ? { quiz: publicView(ctx, quiz), me: playerView(ctx, quiz, session.deviceId) } : { quiz: null, me: null };
 }
 
+/** One join per device every 2s and a per-IP cap, so one machine cannot fill a lobby with fake players. */
+const joinThrottle = new AudienceThrottle();
+
 type Ack = (r: { ok: boolean; error?: string; [k: string]: unknown }) => void;
 
 /** Runs a socket action and answers through the ack, turning quiz errors into plain messages. */
@@ -60,11 +66,13 @@ export const quizModule: MeetdoModule = {
   },
   socket(socket, session, ctx) {
     const own = (quizId: string) => getQuiz(ctx, quizId)?.eventId === session.eventId;
+    const ip = clientIp(socket.request, ctx.config.trustProxy);
     socket.on('quiz:join', (raw: unknown, ack?: unknown) =>
       handle(ack, () => {
         const b = joinBody.safeParse(raw);
         if (!b.success) throw new QuizError(b.error.issues[0]?.message ?? 'Pick a nickname.');
         if (!own(b.data.quizId)) throw new QuizError('This quiz is not open to join.');
+        if (!joinThrottle.allow(session.eventId, session.deviceId, ip, ctx.now())) throw new QuizError('One moment, then try again.');
         return { me: join(ctx, b.data.quizId, session.deviceId, b.data.nickname) };
       }),
     );
@@ -75,10 +83,16 @@ export const quizModule: MeetdoModule = {
         answer(ctx, b.data.quizId, session.deviceId, b.data.index, b.data.option);
       }),
     );
+    const burst = burstGuard();
+    let lastSync: { key: string; value: QuizSync } | null = null;
     socket.on('quiz:sync', (raw: unknown, ack?: unknown) => {
       if (typeof ack !== 'function') return;
       const b = syncBody.safeParse(raw);
-      ack(sync(ctx, session, b.success ? b.data?.quizId : undefined));
+      const quizId = b.success ? b.data?.quizId : undefined;
+      // Normal clients always get fresh state; one hammering sync gets its last answer back.
+      if (burst(Date.now()) || !lastSync || lastSync.key !== (quizId ?? ''))
+        lastSync = { key: quizId ?? '', value: sync(ctx, session, quizId) };
+      ack(lastSync.value);
     });
   },
   snapshot(ctx, session) {

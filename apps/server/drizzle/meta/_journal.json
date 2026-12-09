@@ -22,6 +22,13 @@
       "when": 1796816465322,
       "tag": "0002_tranquil_red_skull",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796828024491,
+      "tag": "0003_chemical_blue_shield",
+      "breakpoints": true
     }
   ]
 }

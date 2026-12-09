@@ -80,6 +80,11 @@ export function touchEvent(ctx: AppContext, eventId: string): void {
   ctx.db.update(events).set({ lastActivityAt: ctx.now() }).where(eq(events.id, eventId)).run();
 }
 
+/** Keeps a used event from expiring. At most one write a minute, since it runs on every staff request and audience join. */
+export function markActive(ctx: AppContext, e: EventRow): void {
+  if (ctx.now() - e.lastActivityAt > 60_000) touchEvent(ctx, e.id);
+}
+
 export function updateSettings(ctx: AppContext, eventId: string, patch: Partial<EventSettings>): EventSettings {
   const e = getEvent(ctx, eventId);
   if (!e) throw new Error('Event not found');

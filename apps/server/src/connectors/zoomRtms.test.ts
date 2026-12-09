@@ -7,6 +7,7 @@ import { createEvent } from '../events/service';
 import { testContext } from '../test/helpers';
 import { createConnector, getConnector } from './service';
 import {
+  isZoomRtmsUrl,
   mapRtmsChat,
   parseRtmsStarted,
   parseRtmsStopped,
@@ -108,6 +109,13 @@ describe('zoom rtms mapping', () => {
     expect(mapRtmsChat(chatFrame({ data: '  ' }))).toBeNull();
     expect(mapRtmsChat({ msg_type: 17, content: { data: 'transcript' } })).toBeNull();
   });
+
+  it('only accepts wss addresses on Zoom hosts', () => {
+    expect(isZoomRtmsUrl('wss://zoomsjc144-195-19-220rtms.zoom.us/signal')).toBe(true);
+    expect(isZoomRtmsUrl('wss://rtms.zoomgov.com')).toBe(true);
+    for (const bad of ['ws://rtms.zoom.us', 'wss://127.0.0.1:39555/x', 'wss://zoom.us.evil.com', 'wss://evilzoom.us', 'https://rtms.zoom.us', 'nonsense'])
+      expect(isZoomRtmsUrl(bad), bad).toBe(false);
+  });
 });
 
 describe('zoom rtms stream', () => {
@@ -118,7 +126,7 @@ describe('zoom rtms stream', () => {
     idField: 'webinar_uuid',
     uuid: 'w==',
     streamId: 'stream-1',
-    serverUrl: 'wss://signal',
+    serverUrl: 'wss://signal.rtms.zoom.us',
   };
   function setup(maxRetries = 2) {
     const sockets: FakeSocket[] = [];
@@ -145,7 +153,7 @@ describe('zoom rtms stream', () => {
       signal.emit('message', {
         msg_type: 2,
         status_code: 0,
-        media_server: { server_urls: { all: 'wss://media' } },
+        media_server: { server_urls: { all: 'wss://media.rtms.zoom.us' } },
       });
       const media = sockets.at(-1)!;
       media.emit('open');
@@ -159,7 +167,7 @@ describe('zoom rtms stream', () => {
     const { sockets, events, messages, handshake } = setup();
     const { signal, media } = handshake();
     const sig = rtmsSignature('cid', 'secret', 'w==', 'stream-1');
-    expect(sockets.map((s) => s.url)).toEqual(['wss://signal', 'wss://media']);
+    expect(sockets.map((s) => s.url)).toEqual(['wss://signal.rtms.zoom.us', 'wss://media.rtms.zoom.us']);
     expect(signal.sent[0]).toMatchObject({
       msg_type: 1,
       webinar_uuid: 'w==',
@@ -286,7 +294,7 @@ describe('zoom rtms webhook route', () => {
     sockets[0]!.emit('message', {
       msg_type: 2,
       status_code: 0,
-      media_server: { server_urls: { all: 'wss://media' } },
+      media_server: { server_urls: { all: 'wss://media.rtms.zoom.us' } },
     });
     sockets[1]!.emit('message', { msg_type: 4, status_code: 0 });
     sockets[1]!.emit('message', chatFrame());

@@ -25,6 +25,8 @@ import type { MeetdoModule } from '../types';
 type Ack = (r: Record<string, unknown>) => void;
 
 const throttle = new AudienceThrottle();
+/** Upvotes are quick taps across several questions, so the per-device gap is short; the IP cap stops one machine faking a crowd. */
+const voteThrottle = new AudienceThrottle(250, 1200);
 
 function staffForQuestion(ctx: AppContext, req: FastifyRequest, questionId: string) {
   const q = questionOrThrow(ctx, questionId);
@@ -58,6 +60,7 @@ export const qaModule: MeetdoModule = {
       const reply = typeof ack === 'function' ? ack : () => {};
       const parsed = vote.safeParse(raw);
       if (!parsed.success) return reply({ ok: false, error: 'Question not found' });
+      if (!voteThrottle.allow(session.eventId, session.deviceId, ip, ctx.now())) return reply({ ok: false, error: 'One moment, then try again.' });
       try {
         reply({ ok: true, ...toggleVote(ctx, session.eventId, parsed.data.questionId, session.deviceId) });
       } catch (err) {
