@@ -354,7 +354,7 @@ function AddConnector({
           placeholder={ui.title}
         />
       </div>
-      {ui.fields.map((f) => (
+      {ui.fields.map((f, i) => (
         <div key={f.key}>
           <label className="label" htmlFor={`c-${f.key}`}>
             {f.label}
@@ -374,9 +374,10 @@ function AddConnector({
               {f.hint}
             </p>
           )}
+          {/* The preview belongs to the first field, which is the one it reads (the meeting link). */}
+          {i === 0 && ui.preview && <div className="mt-1">{ui.preview(values)}</div>}
         </div>
       ))}
-      {ui.preview?.(values)}
       {ui.needs?.includes('public-url') && address.problem && (
         <PublicAddressNotice problem={address.problem} />
       )}

@@ -31,7 +31,7 @@ export interface ConnectorKindUi {
   liveTested?: string;
   /** Kept so existing sources still render, but no longer offered for new ones. */
   hidden?: boolean;
-  /** Shown under the fields while they are being filled in. */
+  /** Shown under the first field while it is being filled in. */
   preview?(values: Record<string, string>): ReactNode;
   /** Extra live detail on the source's card. */
   card?(c: ConnectorView): ReactNode;
