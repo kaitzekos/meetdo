@@ -1,0 +1,100 @@
+{
+  "heartbeat": { "action": "heartbeat", "payload": {}, "timestamp": 1765303500 },
+  "connectionInfo": {
+    "action": "connection_info",
+    "payload": {
+      "connectionIdentifier": "1-2-abcdef",
+      "connectionUuid": "5c7a3f1e-0000-4000-8000-000000000001",
+      "eventSourceId": 2,
+      "reason": null,
+      "status": "connected",
+      "target": { "owner": { "displayName": "Streamer" } },
+      "userId": 1
+    },
+    "timestamp": 1765303501
+  },
+  "connectionError": {
+    "action": "connection_info",
+    "payload": {
+      "connectionIdentifier": "1-13-abcdef",
+      "connectionUuid": "5c7a3f1e-0000-4000-8000-000000000002",
+      "eventSourceId": 13,
+      "reason": "youtube_livechat_ended",
+      "status": "error",
+      "target": {},
+      "userId": 1
+    },
+    "timestamp": 1765303502
+  },
+  "twitchText": {
+    "action": "event",
+    "payload": {
+      "connectionIdentifier": "1-2-abcdef",
+      "eventIdentifier": "e-1",
+      "eventSourceId": 2,
+      "eventTypeId": 4,
+      "userId": 1,
+      "eventPayload": {
+        "author": { "id": "123456", "name": "viewer_one", "displayName": "Viewer_One", "avatar": "https://example.com/a.png", "username": "viewer_one", "color": "#fff", "badges": {} },
+        "bot": false,
+        "text": "Hedy Lamarr",
+        "replaces": [],
+        "twitchMessageId": "tw-msg-1"
+      }
+    },
+    "timestamp": 1765303510
+  },
+  "youtubeText": {
+    "action": "event",
+    "payload": {
+      "connectionIdentifier": "1-13-abcdef",
+      "eventIdentifier": "e-2",
+      "eventSourceId": 13,
+      "eventTypeId": 5,
+      "userId": 1,
+      "eventPayload": {
+        "author": { "id": "UC_example", "avatar": "https://example.com/b.png", "displayName": "Viewer Two", "isChatModerator": false, "isChatOwner": false, "isChatSponsor": false, "isVerified": false },
+        "bot": false,
+        "liveChatMessageId": "yt-msg-1",
+        "text": "Radia Perlman"
+      }
+    },
+    "timestamp": 1765303511
+  },
+  "linkedinText": {
+    "action": "event",
+    "payload": {
+      "connectionIdentifier": "1-26-abcdef",
+      "eventIdentifier": "e-3",
+      "eventSourceId": 26,
+      "eventTypeId": 21,
+      "userId": 1,
+      "eventPayload": { "author": { "name": "Viewer Three" }, "bot": false, "text": "Barbara Liskov" }
+    },
+    "timestamp": 1765303512
+  },
+  "kickText": {
+    "action": "event",
+    "payload": {
+      "connectionIdentifier": "1-29-abcdef",
+      "eventIdentifier": "e-4",
+      "eventSourceId": 29,
+      "eventTypeId": 25,
+      "userId": 1,
+      "eventPayload": { "author": { "id": 98765, "username": "kickviewer" }, "bot": false, "text": "Frances Allen", "replaces": [] }
+    },
+    "timestamp": 1765303513
+  },
+  "botText": {
+    "action": "event",
+    "payload": {
+      "connectionIdentifier": "1-25-abcdef",
+      "eventIdentifier": "e-5",
+      "eventSourceId": 25,
+      "eventTypeId": 1,
+      "userId": 1,
+      "eventPayload": { "author": { "id": "d1", "name": "somebot", "nickname": null }, "bot": true, "text": "beep" }
+    },
+    "timestamp": 1765303514
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "kind": "youtube#liveChatMessageListResponse",
+  "etag": "x1",
+  "pollingIntervalMillis": 2000,
+  "nextPageToken": "GO7m-page-2",
+  "pageInfo": { "totalResults": 4, "resultsPerPage": 4 },
+  "items": [
+    {
+      "kind": "youtube#liveChatMessage",
+      "etag": "e1",
+      "id": "LCC.msg-1",
+      "snippet": {
+        "type": "textMessageEvent",
+        "liveChatId": "chat-1",
+        "authorChannelId": "UCviewer1",
+        "publishedAt": "2026-12-09T18:02:11.123Z",
+        "hasDisplayContent": true,
+        "displayMessage": "I nominate Ada Lovelace",
+        "textMessageDetails": { "messageText": "I nominate Ada Lovelace" }
+      },
+      "authorDetails": {
+        "channelId": "UCviewer1",
+        "channelUrl": "http://www.youtube.com/channel/UCviewer1",
+        "displayName": "Viewer One",
+        "profileImageUrl": "https://example.com/a.jpg",
+        "isVerified": false,
+        "isChatOwner": false,
+        "isChatSponsor": false,
+        "isChatModerator": false
+      }
+    },
+    {
+      "kind": "youtube#liveChatMessage",
+      "id": "LCC.msg-2",
+      "snippet": {
+        "type": "superChatEvent",
+        "authorChannelId": "UCviewer2",
+        "publishedAt": "2026-12-09T18:02:15Z",
+        "displayMessage": "$5.00 from Viewer Two: Grace Hopper!",
+        "superChatDetails": { "amountMicros": "5000000", "currency": "USD", "amountDisplayString": "$5.00", "userComment": "Grace Hopper!", "tier": 2 }
+      },
+      "authorDetails": { "channelId": "UCviewer2", "displayName": "Viewer Two" }
+    },
+    {
+      "kind": "youtube#liveChatMessage",
+      "id": "LCC.msg-3",
+      "snippet": {
+        "type": "newSponsorEvent",
+        "authorChannelId": "UCviewer3",
+        "publishedAt": "2026-12-09T18:02:20Z",
+        "displayMessage": "Welcome!",
+        "newSponsorDetails": { "memberLevelName": "Fan", "isUpgrade": false }
+      },
+      "authorDetails": { "channelId": "UCviewer3", "displayName": "Viewer Three" }
+    },
+    {
+      "kind": "youtube#liveChatMessage",
+      "id": "LCC.msg-4",
+      "snippet": { "type": "tombstone", "publishedAt": "2026-12-09T18:02:21Z", "hasDisplayContent": false }
+    }
+  ]
+}

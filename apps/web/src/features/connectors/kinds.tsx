@@ -73,6 +73,109 @@ export const connectorKinds: ConnectorKindUi[] = [
     fields: [],
     setup: (args) => ingestSetup(args, 'Give these to the meetdo Zoom bot (docker compose profile zoom-bot).'),
   },
+  {
+    kind: 'youtube',
+    title: 'YouTube Live',
+    blurb: 'Reads the live chat of a YouTube stream with your own API key. Works for any public stream.',
+    fields: [
+      { key: 'videoId', label: 'Live video link or ID', required: true, hint: 'The watch, youtu.be or /live/ link of the stream.' },
+      { key: 'apiKey', label: 'YouTube Data API key', secret: true, hint: 'Google Cloud Console → APIs & Services → Credentials.' },
+      { key: 'oauthToken', label: 'OAuth access token (optional)', secret: true, hint: 'Only for private or members-only chats. Google tokens expire after about an hour.' },
+      { key: 'pollSeconds', label: 'Seconds between checks (optional, default 5)', hint: 'Raise it for long streams so the daily quota lasts.' },
+    ],
+    setup: () => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          In <a className="font-bold underline" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noreferrer">Google Cloud Console</a>, pick or create a project and enable <strong>YouTube Data API v3</strong>.
+        </li>
+        <li>
+          Open <strong>APIs & Services → Credentials → Create credentials → API key</strong>. Restrict it to YouTube Data API v3 and paste it here.
+        </li>
+        <li>Paste the stream link. If the stream is scheduled but not live yet, this card waits and checks every minute.</li>
+        <li className="text-ink-2">
+          Quota: each check costs 5 of the default 10,000 daily units, so checking every 5 s uses about 3,600 units an hour. The quota resets at
+          midnight Pacific time. Ask Google for more quota, or raise the seconds between checks, for long events.
+        </li>
+      </ol>
+    ),
+  },
+  {
+    kind: 'twitch',
+    title: 'Twitch',
+    blurb: 'Reads a Twitch channel’s chat live through Twitch EventSub. Needs a Twitch app and a user token.',
+    fields: [
+      { key: 'broadcasterLogin', label: 'Channel name', required: true, hint: 'The name in twitch.tv/<name>.' },
+      { key: 'clientId', label: 'Client ID of your Twitch app', required: true },
+      { key: 'userAccessToken', label: 'User access token', secret: true, required: true, hint: 'Must include the user:read:chat scope. Chat is read as this user.' },
+    ],
+    setup: () => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          Register an app at <a className="font-bold underline" href="https://dev.twitch.tv/console/apps" target="_blank" rel="noreferrer">dev.twitch.tv/console/apps</a> and copy its <strong>Client ID</strong>.
+        </li>
+        <li>
+          Get a <strong>user access token</strong> with the <code>user:read:chat</code> scope for the account meetdo should read as (your own, or a
+          bot account). The Twitch CLI does it with <code>twitch token -u -s user:read:chat</code>.
+        </li>
+        <li>Paste the channel name, Client ID and token. This card turns to Connected once Twitch accepts the subscription.</li>
+        <li className="text-ink-2">
+          User tokens expire. When this card says the token was rejected, generate a new one and paste it in. Twitch allows three chat connections per
+          token.
+        </li>
+      </ol>
+    ),
+  },
+  {
+    kind: 'discord',
+    title: 'Discord channel',
+    blurb: 'A bot reads one text channel of your Discord server. Good for community calls and stage events.',
+    fields: [
+      { key: 'botToken', label: 'Bot token', secret: true, required: true, hint: 'Developer Portal → your app → Bot → Reset Token.' },
+      { key: 'channelId', label: 'Channel ID', required: true, hint: 'Turn on Developer Mode, then right-click the channel → Copy Channel ID.' },
+    ],
+    setup: () => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          Create an application at <a className="font-bold underline" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">discord.com/developers/applications</a>, open <strong>Bot</strong> and copy the token.
+        </li>
+        <li>
+          On the same page turn on <strong>Message Content Intent</strong> under Privileged Gateway Intents. Without it Discord sends empty messages.
+        </li>
+        <li>
+          Invite the bot: <strong>OAuth2 → URL Generator</strong>, scope <code>bot</code>, permissions <strong>View Channels</strong> and{' '}
+          <strong>Read Message History</strong>. Open the link and pick your server.
+        </li>
+        <li>Paste the token and the channel ID. Messages from other channels and from bots are ignored.</li>
+      </ol>
+    ),
+  },
+  {
+    kind: 'restream',
+    title: 'Restream',
+    blurb: 'One connection for every chat Restream collects: YouTube, Twitch, Facebook, LinkedIn, X, Kick and more.',
+    fields: [
+      { key: 'accessToken', label: 'Access token', secret: true, hint: 'Lasts one hour. Add the refresh token and app details below so meetdo can renew it.' },
+      { key: 'refreshToken', label: 'Refresh token', secret: true },
+      { key: 'clientId', label: 'Client ID of your Restream app' },
+      { key: 'clientSecret', label: 'Client secret of your Restream app', secret: true },
+    ],
+    setup: () => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          Create an app at <a className="font-bold underline" href="https://developers.restream.io" target="_blank" rel="noreferrer">developers.restream.io</a> with the <code>chat.read</code> scope and note the Client ID, Client secret and redirect URI.
+        </li>
+        <li>
+          Sign in once through Restream’s OAuth page and exchange the code for tokens (see <code>docs/connectors/restream.md</code> for the two
+          commands).
+        </li>
+        <li>Paste the access token, refresh token, Client ID and Client secret. meetdo renews the token on its own and stores the new pair.</li>
+        <li className="text-ink-2">
+          Each refresh replaces the old refresh token, so do not use the same refresh token in two places. Restream reports per-platform problems
+          (for example an ended YouTube chat) on this card.
+        </li>
+      </ol>
+    ),
+  },
 ];
 
 export const kindTitle = (kind: string) => connectorKinds.find((k) => k.kind === kind)?.title ?? kind;

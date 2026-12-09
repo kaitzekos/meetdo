@@ -1,0 +1,64 @@
+{
+  "hello": { "op": 10, "d": { "heartbeat_interval": 41250 }, "s": null, "t": null },
+  "ready": {
+    "op": 0,
+    "s": 1,
+    "t": "READY",
+    "d": {
+      "v": 10,
+      "user": { "id": "900000000000000001", "username": "meetdo-bot", "bot": true },
+      "guilds": [{ "id": "800000000000000001", "unavailable": true }],
+      "session_id": "d2f8a5c1e9b04e7f",
+      "resume_gateway_url": "wss://gateway-us-east1-b.discord.gg",
+      "application": { "id": "900000000000000001", "flags": 0 }
+    }
+  },
+  "messageCreate": {
+    "op": 0,
+    "s": 2,
+    "t": "MESSAGE_CREATE",
+    "d": {
+      "id": "1200000000000000001",
+      "type": 0,
+      "channel_id": "700000000000000001",
+      "guild_id": "800000000000000001",
+      "content": "Margaret Hamilton",
+      "timestamp": "2026-12-09T18:05:00.000000+00:00",
+      "edited_timestamp": null,
+      "tts": false,
+      "mention_everyone": false,
+      "mentions": [],
+      "attachments": [],
+      "embeds": [],
+      "pinned": false,
+      "author": { "id": "600000000000000001", "username": "jdoe", "global_name": "Jane Doe", "discriminator": "0", "avatar": null },
+      "member": { "nick": "Jane (host team)", "roles": [], "joined_at": "2025-01-01T00:00:00.000000+00:00" }
+    }
+  },
+  "botMessage": {
+    "op": 0,
+    "s": 3,
+    "t": "MESSAGE_CREATE",
+    "d": {
+      "id": "1200000000000000002",
+      "type": 0,
+      "channel_id": "700000000000000001",
+      "content": "Automated reminder",
+      "timestamp": "2026-12-09T18:05:01.000000+00:00",
+      "author": { "id": "600000000000000002", "username": "reminder-bot", "global_name": null, "bot": true }
+    }
+  },
+  "otherChannel": {
+    "op": 0,
+    "s": 4,
+    "t": "MESSAGE_CREATE",
+    "d": {
+      "id": "1200000000000000003",
+      "type": 0,
+      "channel_id": "700000000000000099",
+      "content": "Wrong room",
+      "timestamp": "2026-12-09T18:05:02.000000+00:00",
+      "author": { "id": "600000000000000003", "username": "someone", "global_name": null }
+    }
+  }
+}
