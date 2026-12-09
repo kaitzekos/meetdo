@@ -1,0 +1,71 @@
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { createEventSchema } from '@meetdo/shared';
+import { events } from '../../db/schema';
+import {
+  createEvent,
+  deleteEvent,
+  getEventByCode,
+  readSettings,
+  toPublic,
+  updateSettings,
+} from '../../events/service';
+import { HttpError, requireStaff } from '../../http/auth';
+import type { MeetdoModule } from '../types';
+
+const settingsPatch = z
+  .object({
+    qaModeration: z.boolean(),
+    requireName: z.boolean(),
+    chatToQa: z.boolean(),
+    chatToPolls: z.boolean(),
+    audienceNominations: z.boolean(),
+  })
+  .partial();
+
+export const eventsModule: MeetdoModule = {
+  name: 'events',
+  routes(app, ctx) {
+    app.post('/api/events', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+      const body = createEventSchema.parse(req.body);
+      if (ctx.config.createPassword && body.password !== ctx.config.createPassword)
+        throw new HttpError(401, 'This server needs a password to create events.');
+      return createEvent(ctx, body.title);
+    });
+
+    app.get('/api/server', async () => ({
+      createPasswordRequired: Boolean(ctx.config.createPassword),
+      aiMatching: ctx.config.aiEnabled,
+      publicUrl: ctx.config.publicUrl,
+    }));
+
+    app.get<{ Params: { code: string } }>('/api/events/by-code/:code', async (req) => {
+      const event = getEventByCode(ctx, req.params.code.replace(/\D/g, ''));
+      if (!event) throw new HttpError(404, 'No event with that code. Check the number and try again.');
+      return { event: toPublic(event), settings: readSettings(event) };
+    });
+
+    app.get<{ Params: { id: string } }>('/api/events/:id/session', async (req) => {
+      const { event, role } = requireStaff(ctx, req, req.params.id);
+      return { event: toPublic(event), role, settings: readSettings(event), pinned: event.pinned };
+    });
+
+    app.patch<{ Params: { id: string } }>('/api/events/:id/settings', async (req) => {
+      requireStaff(ctx, req, req.params.id, ['admin']);
+      return updateSettings(ctx, req.params.id, settingsPatch.parse(req.body));
+    });
+
+    app.patch<{ Params: { id: string } }>('/api/events/:id', async (req) => {
+      requireStaff(ctx, req, req.params.id, ['admin']);
+      const body = z.object({ title: z.string().trim().min(1).max(120).optional(), pinned: z.boolean().optional() }).parse(req.body);
+      ctx.db.update(events).set(body).where(eq(events.id, req.params.id)).run();
+      return { ok: true };
+    });
+
+    app.delete<{ Params: { id: string } }>('/api/events/:id', async (req) => {
+      requireStaff(ctx, req, req.params.id, ['admin']);
+      deleteEvent(ctx, req.params.id);
+      return { ok: true };
+    });
+  },
+};

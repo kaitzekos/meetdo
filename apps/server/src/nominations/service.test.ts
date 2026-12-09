@@ -1,0 +1,137 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { NormalizedChatMessage } from '@meetdo/shared';
+import { createEvent } from '../events/service';
+import { ingestMessages } from '../ingest/service';
+import { testContext } from '../test/helpers';
+import { submissions } from '../db/schema';
+import { registerNominationsRouter } from './router';
+import {
+  auditCsv,
+  createRound,
+  mergeNominees,
+  removeSubmission,
+  resolveSubmission,
+  resultsCsv,
+  setRoundState,
+  snapshot,
+} from './service';
+
+beforeAll(() => registerNominationsRouter());
+
+function setup(aliases = '') {
+  const t = testContext();
+  const event = createEvent(t.ctx, 'Awards night');
+  const round = createRound(t.ctx, event.id, 'Best agent', aliases);
+  setRoundState(t.ctx, round.id, 'open');
+  let n = 0;
+  const say = (senderName: string, text: string, extra: Partial<NormalizedChatMessage> = {}): NormalizedChatMessage => ({
+    connector: 'zoom-webhook',
+    platformMessageId: `m${++n}`,
+    senderName,
+    text,
+    sentAt: t.advance(1000),
+    ...extra,
+  });
+  return { ...t, event, round, say };
+}
+
+describe('nominations from chat', () => {
+  it("handles the brief's example: Byron Lazine 3, Eric Simon 3", () => {
+    const { ctx, event, round, say } = setup('Eric Simon = The Broke Agent');
+    ingestMessages(ctx, event.id, [
+      say('Ann', 'Byron Lazine'),
+      say('Bo', 'Byron'),
+      say('Cy', 'byron lazine'),
+      say('Di', 'Eric Simon'),
+      say('Ed', 'The Broke Agent'),
+      say('Fay', 'Eric Simon'),
+    ]);
+    const snap = snapshot(ctx, round.id);
+    expect(snap.leaderboard.map((r) => [r.name, r.count])).toEqual([
+      ['Byron Lazine', 3],
+      ['Eric Simon', 3],
+    ]);
+    expect(snap.stats).toMatchObject({ rawSubmissions: 6, uniqueParticipants: 6, validNominations: 6, pendingReview: 0 });
+  });
+
+  it('counts repeats once and uses the latest change of mind', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine\nEric Simon');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine'), say('Ann', 'Byron Lazine'), say('Ann', 'Eric Simon')]);
+    const snap = snapshot(ctx, round.id);
+    expect(snap.leaderboard.find((r) => r.name === 'Eric Simon')?.count).toBe(1);
+    expect(snap.leaderboard.find((r) => r.name === 'Byron Lazine')?.count).toBe(0);
+    expect(snap.stats.rawSubmissions).toBe(3);
+    expect(snap.stats.validNominations).toBe(1);
+  });
+
+  it('never double-counts replayed messages after a reconnect', () => {
+    const { ctx, event, round, say } = setup();
+    const batch = [say('Ann', 'Byron Lazine'), say('Bo', 'Eric Simon')];
+    expect(ingestMessages(ctx, event.id, batch)).toEqual({ accepted: 2, duplicates: 0 });
+    expect(ingestMessages(ctx, event.id, batch)).toEqual({ accepted: 0, duplicates: 2 });
+    expect(snapshot(ctx, round.id).stats.rawSubmissions).toBe(2);
+  });
+
+  it('ignores chatter and messages when no round is open', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine');
+    ingestMessages(ctx, event.id, [say('Ann', 'hello everyone 👋'), say('Bo', '🔥🔥')]);
+    setRoundState(ctx, round.id, 'paused');
+    ingestMessages(ctx, event.id, [say('Cy', 'Byron Lazine')]);
+    const snap = snapshot(ctx, round.id);
+    expect(snap.stats.validNominations).toBe(0);
+    expect(snap.stats.rawSubmissions).toBe(2);
+  });
+
+  it('sends a first name shared by two nominees to review, and learns from the decision', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine\nByron Smith');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron')]);
+    let snap = snapshot(ctx, round.id);
+    expect(snap.review).toHaveLength(1);
+    const lazine = snap.leaderboard.find((r) => r.name === 'Byron Lazine')!;
+    resolveSubmission(ctx, snap.review[0]!.submissionId, { nomineeId: lazine.nomineeId });
+    snap = snapshot(ctx, round.id);
+    expect(snap.review).toHaveLength(0);
+    expect(snap.leaderboard[0]).toMatchObject({ name: 'Byron Lazine', count: 1 });
+  });
+
+  it('merges duplicates and remembers the merged name', () => {
+    const { ctx, event, round, say } = setup();
+    ingestMessages(ctx, event.id, [say('Ann', 'Eric Simon'), say('Bo', 'The Broke Agent')]);
+    let snap = snapshot(ctx, round.id);
+    const eric = snap.leaderboard.find((r) => r.name === 'Eric Simon')!;
+    const other = snap.leaderboard.find((r) => r.name !== 'Eric Simon')!;
+    mergeNominees(ctx, round.id, other.nomineeId, eric.nomineeId);
+    ingestMessages(ctx, event.id, [say('Cy', 'the broke agent')]);
+    snap = snapshot(ctx, round.id);
+    expect(snap.leaderboard).toEqual([expect.objectContaining({ name: 'Eric Simon', count: 3 })]);
+  });
+
+  it('removes invalid submissions and locks results', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine')]);
+    const [sub] = snapshot(ctx, round.id).review.concat();
+    expect(sub).toBeUndefined();
+    setRoundState(ctx, round.id, 'locked');
+    expect(() => setRoundState(ctx, round.id, 'open')).toThrow(/locked/);
+    expect(resultsCsv(ctx, round.id)).toContain('"Byron Lazine","1"');
+    expect(auditCsv(ctx, round.id)).toContain('"Ann"');
+  });
+
+  it('flags weak identity when deduping relies on display names', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine', { senderEmail: 'ann@example.com' })]);
+    expect(snapshot(ctx, round.id).stats.weakIdentity).toBe(false);
+    ingestMessages(ctx, event.id, [say('Bo', 'Byron Lazine')]);
+    expect(snapshot(ctx, round.id).stats.weakIdentity).toBe(true);
+  });
+
+  it('lets an operator remove a submission', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine');
+    ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine')]);
+    const log = snapshot(ctx, round.id);
+    expect(log.stats.validNominations).toBe(1);
+    const id = ctx.db.select({ id: submissions.id }).from(submissions).get()!.id;
+    removeSubmission(ctx, id);
+    expect(snapshot(ctx, round.id).stats.validNominations).toBe(0);
+  });
+});
