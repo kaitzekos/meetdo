@@ -161,7 +161,7 @@ Write the questions, open the lobby, and move through them at your own pace. Eve
 
 **Chat sources.** Connect where the chat happens. If a connection drops and reconnects, repeated messages are ignored, so you can safely run two sources for the same chat as a backup.
 
-<img alt="Chat sources page listing Zoom webhook, Zoom RTMS, browser extension, Zoom panelist bot, YouTube Live, Twitch, Discord, Restream, Microsoft Teams and Facebook Live" src="docs/screenshots/sources.png" width="100%">
+<img alt="Chat sources page listing Zoom RTMS, Zoom webhook, browser extension, Microsoft Teams, YouTube Live, Discord, Twitch, Restream and Facebook Live, each marked with what it needs and whether it has been tested live" src="docs/screenshots/sources.png" width="100%">
 
 </details>
 
