@@ -151,7 +151,7 @@ Write the questions, open the lobby, and move through them at your own pace. Eve
   </tr>
 </table>
 
-<details>
+<details open>
 <summary><b>More screens: event report and chat sources</b></summary>
 <br>
 
