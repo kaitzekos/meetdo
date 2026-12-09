@@ -23,6 +23,7 @@ export function createHub(httpServer: HttpServer, getCtx: () => AppContext, modu
   const bus: Broadcaster = {
     toEvent: (eventId, type, payload) => io.to(`event:${eventId}`).emit(type, payload),
     toStaff: (eventId, type, payload) => io.to(`staff:${eventId}`).emit(type, payload),
+    disconnectStaff: (eventId) => io.in(`staff:${eventId}`).disconnectSockets(true),
   };
 
   const presenceTimers = new Map<string, ReturnType<typeof setTimeout>>();

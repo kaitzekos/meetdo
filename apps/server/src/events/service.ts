@@ -64,6 +64,14 @@ export function createEvent(ctx: AppContext, title: string): CreatedEvent {
   throw new Error('Could not allocate a unique event code');
 }
 
+/** Replaces the operator link. The old one stops working at once; the admin link is unchanged. */
+export function resetOperatorToken(ctx: AppContext, eventId: string): string {
+  const operatorToken = newToken();
+  ctx.db.update(events).set({ operatorTokenHash: sha256(operatorToken) }).where(eq(events.id, eventId)).run();
+  ctx.bus.disconnectStaff?.(eventId);
+  return operatorToken;
+}
+
 export const getEvent = (ctx: AppContext, id: string) => ctx.db.select().from(events).where(eq(events.id, id)).get();
 export const getEventByCode = (ctx: AppContext, code: string) =>
   ctx.db.select().from(events).where(eq(events.code, code)).get();

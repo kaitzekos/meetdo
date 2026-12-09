@@ -8,6 +8,7 @@ import {
   getEventByCode,
   readActiveItem,
   readSettings,
+  resetOperatorToken,
   setActiveItem,
   toPublic,
   updateSettings,
@@ -78,6 +79,12 @@ export const eventsModule: MeetdoModule = {
       const item = activeItemSchema.parse(req.body ?? null);
       setActiveItem(ctx, req.params.id, item);
       return { ok: true, activeItem: item };
+    });
+
+    /** Admin only: issue a new operator link (also how an admin on another device gets one to share). */
+    app.post<{ Params: { id: string } }>('/api/events/:id/operator-link', async (req) => {
+      requireStaff(ctx, req, req.params.id, ['admin']);
+      return { operatorToken: resetOperatorToken(ctx, req.params.id) };
     });
 
     app.delete<{ Params: { id: string } }>('/api/events/:id', async (req) => {

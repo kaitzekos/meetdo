@@ -9,6 +9,8 @@ export interface Broadcaster {
   toEvent(eventId: string, type: string, payload: unknown): void;
   /** Only admin and operator dashboards of the event. */
   toStaff(eventId: string, type: string, payload: unknown): void;
+  /** Drops every staff connection of the event; dashboards reconnect, and only still-valid links get back in. */
+  disconnectStaff?(eventId: string): void;
 }
 
 export interface AppContext {
