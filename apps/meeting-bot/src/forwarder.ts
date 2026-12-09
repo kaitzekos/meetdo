@@ -1,7 +1,7 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
 
 export interface ForwarderOptions {
-  /** Full ingest URL: {MEETDO_URL}/api/events/{EVENT_ID}/ingest */
+  /** Full ingest URL: {meetdo}/api/events/{eventId}/ingest */
   url: string;
   token: string;
   fetch?: typeof fetch;
@@ -95,7 +95,7 @@ export class Forwarder {
         this.stopped = true;
         this.o.onFatal(
           new Error(
-            `meetdo rejected the ingest request (${status}${body ? `: ${body.slice(0, 200)}` : ''}). Check MEETDO_URL, EVENT_ID and INGEST_TOKEN.`,
+            `meetdo rejected the ingest request (${status}${body ? `: ${body.slice(0, 200)}` : ''}). The chat source may have been removed or sent again.`,
           ),
         );
         return false;

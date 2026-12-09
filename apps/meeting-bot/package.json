@@ -1,9 +1,9 @@
 {
-  "name": "@meetdo/zoom-bot",
+  "name": "@meetdo/meeting-bot",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Joins a Zoom webinar as a panelist with the Meeting SDK for web and forwards the chat to meetdo.",
+  "description": "Sends a named bot into Google Meet, Microsoft Teams or Zoom meetings to read the chat for meetdo.",
   "engines": {
     "node": ">=22.18"
   },
