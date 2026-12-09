@@ -130,6 +130,12 @@ describe('nominations from chat', () => {
     expect(snapshot(ctx, round.id).stats.weakIdentity).toBe(true);
   });
 
+  it('treats audience-page device ids as weak identity', () => {
+    const { ctx, event, round, say } = setup('Byron Lazine');
+    ingestMessages(ctx, event.id, [say('Cy', 'Byron Lazine', { connector: 'meetdo', senderId: 'device-123456' })]);
+    expect(snapshot(ctx, round.id).stats.weakIdentity).toBe(true);
+  });
+
   it('lets an operator remove a submission', () => {
     const { ctx, event, round, say } = setup('Byron Lazine');
     ingestMessages(ctx, event.id, [say('Ann', 'Byron Lazine')]);

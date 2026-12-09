@@ -1,12 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { createEventSchema } from '@meetdo/shared';
+import { activeItemSchema, createEventSchema } from '@meetdo/shared';
 import { events } from '../../db/schema';
 import {
   createEvent,
   deleteEvent,
   getEventByCode,
+  readActiveItem,
   readSettings,
+  setActiveItem,
   toPublic,
   updateSettings,
 } from '../../events/service';
@@ -47,7 +49,7 @@ export const eventsModule: MeetdoModule = {
 
     app.get<{ Params: { id: string } }>('/api/events/:id/session', async (req) => {
       const { event, role } = requireStaff(ctx, req, req.params.id);
-      return { event: toPublic(event), role, settings: readSettings(event), pinned: event.pinned };
+      return { event: toPublic(event), role, settings: readSettings(event), activeItem: readActiveItem(event), pinned: event.pinned };
     });
 
     app.patch<{ Params: { id: string } }>('/api/events/:id/settings', async (req) => {
@@ -60,6 +62,14 @@ export const eventsModule: MeetdoModule = {
       const body = z.object({ title: z.string().trim().min(1).max(120).optional(), pinned: z.boolean().optional() }).parse(req.body);
       ctx.db.update(events).set(body).where(eq(events.id, req.params.id)).run();
       return { ok: true };
+    });
+
+    /** Staff choose what the presenter screen shows. Modules validate their own ids when they render. */
+    app.put<{ Params: { id: string } }>('/api/events/:id/active', async (req) => {
+      requireStaff(ctx, req, req.params.id);
+      const item = activeItemSchema.parse(req.body ?? null);
+      setActiveItem(ctx, req.params.id, item);
+      return { ok: true, activeItem: item };
     });
 
     app.delete<{ Params: { id: string } }>('/api/events/:id', async (req) => {

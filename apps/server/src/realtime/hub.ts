@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { z } from 'zod';
 import type { AppContext, Broadcaster } from '../context';
-import { getEvent, roleFor, readSettings, toPublic } from '../events/service';
+import { getEvent, roleFor, readActiveItem, readSettings, toPublic } from '../events/service';
 import type { MeetdoModule, SocketSession } from '../modules/types';
 
 const handshake = z.object({
@@ -50,7 +50,7 @@ export function createHub(httpServer: HttpServer, getCtx: () => AppContext, modu
         console.error(`[hub] snapshot ${m.name} failed`, err);
       }
     }
-    return { event: toPublic(event), settings: readSettings(event), role: session.role, modules: modulesData };
+    return { event: toPublic(event), settings: readSettings(event), activeItem: readActiveItem(event), role: session.role, modules: modulesData };
   };
 
   io.use((socket, next) => {

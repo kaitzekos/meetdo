@@ -23,6 +23,8 @@ export function registerIngestRouter(name: string, route: IngestRouter, opts: { 
 }
 
 export function senderIdentity(m: NormalizedChatMessage): { key: string; strength: 'id' | 'email' | 'name' } {
+  // The meetdo audience page sends a device id the browser chose itself: it dedupes, but it is not a verified identity.
+  if (m.connector === 'meetdo' && m.senderId) return { key: `device:${m.senderId}`, strength: 'name' };
   if (m.senderId) return { key: `id:${m.connector}:${m.senderId}`, strength: 'id' };
   if (m.senderEmail) return { key: `email:${m.senderEmail.trim().toLowerCase()}`, strength: 'email' };
   return { key: `name:${normalizeName(m.senderName) || m.senderName}`, strength: 'name' };

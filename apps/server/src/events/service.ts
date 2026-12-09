@@ -1,19 +1,11 @@
 import { and, eq, lt } from 'drizzle-orm';
-import type { CreatedEvent, EventPublic } from '@meetdo/shared';
+import type { ActiveItem, CreatedEvent, EventPublic, EventSettings } from '@meetdo/shared';
+
+export type { EventSettings };
 import type { AppContext, Role } from '../context';
 import { events } from '../db/schema';
 import { newId, newToken, safeEqualHash, sha256, sixDigitCode } from '../lib/crypto';
 
-export interface EventSettings {
-  qaModeration: boolean;
-  requireName: boolean;
-  /** Chat messages starting with "Q:" or ending in "?" go to the Q&A queue. */
-  chatToQa: boolean;
-  /** Single-letter chat replies (A, B, C...) vote in the open multiple-choice poll. */
-  chatToPolls: boolean;
-  /** Audience members on the meetdo page can submit nominations too. */
-  audienceNominations: boolean;
-}
 
 export const defaultSettings: EventSettings = {
   qaModeration: false,
@@ -26,6 +18,20 @@ export const defaultSettings: EventSettings = {
 type EventRow = typeof events.$inferSelect;
 
 export const toPublic = (e: EventRow): EventPublic => ({ id: e.id, code: e.code, title: e.title, createdAt: e.createdAt });
+
+export function readActiveItem(e: EventRow): ActiveItem {
+  if (!e.activeItem) return null;
+  try {
+    return JSON.parse(e.activeItem) as ActiveItem;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveItem(ctx: AppContext, eventId: string, item: ActiveItem): void {
+  ctx.db.update(events).set({ activeItem: item ? JSON.stringify(item) : null }).where(eq(events.id, eventId)).run();
+  ctx.bus.toEvent(eventId, 'event:active', item);
+}
 
 export function readSettings(e: EventRow): EventSettings {
   try {
