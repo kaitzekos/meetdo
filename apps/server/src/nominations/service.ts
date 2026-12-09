@@ -6,7 +6,7 @@ import type {
   RoundState,
   RoundSummary,
 } from '@meetdo/shared';
-import type { AppContext } from '../context';
+import type { AppContext, Role } from '../context';
 import { nominationRounds, nomineeAliases, nominees, rawMessages, submissions } from '../db/schema';
 import { tallyBallots } from '../domain/ballots';
 import {
@@ -470,9 +470,12 @@ export function addNominee(ctx: AppContext, roundId: string, name: string): stri
   return id;
 }
 
-export function deleteRound(ctx: AppContext, roundId: string): void {
+/** Locked results are final: only the admin may delete a locked round. */
+export function deleteRound(ctx: AppContext, roundId: string, role: Role): void {
   const round = getRound(ctx, roundId);
   if (!round) return;
+  if (round.state === 'locked' && role !== 'admin')
+    throw new NominationError('This round is locked. Only the event admin can delete it.', 403);
   ctx.db.delete(nominationRounds).where(eq(nominationRounds.id, roundId)).run();
   ctx.bus.toStaff(round.eventId, 'nominations:rounds', listRounds(ctx, round.eventId));
 }

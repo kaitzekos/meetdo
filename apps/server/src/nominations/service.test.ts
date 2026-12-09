@@ -8,6 +8,8 @@ import { registerNominationsRouter } from './router';
 import {
   auditCsv,
   createRound,
+  deleteRound,
+  getRound,
   mergeNominees,
   removeSubmission,
   resolveSubmission,
@@ -115,6 +117,9 @@ describe('nominations from chat', () => {
     expect(() => setRoundState(ctx, round.id, 'open')).toThrow(/locked/);
     expect(resultsCsv(ctx, round.id)).toContain('"Byron Lazine","1"');
     expect(auditCsv(ctx, round.id)).toContain('"Ann"');
+    expect(() => deleteRound(ctx, round.id, 'operator')).toThrow(/locked/);
+    deleteRound(ctx, round.id, 'admin');
+    expect(getRound(ctx, round.id)).toBeUndefined();
   });
 
   it('flags weak identity when deduping relies on display names', () => {

@@ -102,8 +102,9 @@ export const nominationsModule: MeetdoModule = {
       return duplicateRound(ctx, req.params.rid);
     });
     app.delete<{ Params: { rid: string } }>('/api/rounds/:rid', async (req) => {
-      staffForRound(ctx, req, req.params.rid);
-      deleteRound(ctx, req.params.rid);
+      const round = staffForRound(ctx, req, req.params.rid);
+      const { role } = requireStaff(ctx, req, round.eventId);
+      deleteRound(ctx, req.params.rid, role);
       return { ok: true };
     });
     app.post<{ Params: { sid: string } }>('/api/submissions/:sid/resolve', async (req) => {
@@ -140,7 +141,7 @@ export const nominationsModule: MeetdoModule = {
       return auditCsv(ctx, req.params.rid);
     });
     /** Public board for the overlay and presenter: names and counts only. */
-    app.get<{ Params: { code: string }; Querystring: { round?: string } }>('/api/public/:code/board', async (req) => {
+    app.get<{ Params: { code: string }; Querystring: { round?: string } }>('/api/public/:code/board', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
       const event = getEventByCode(ctx, req.params.code);
       if (!event) throw new HttpError(404, 'Event not found');
       const round = req.query.round ? getRound(ctx, req.query.round) : publicRound(ctx, event.id);

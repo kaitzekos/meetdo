@@ -20,6 +20,17 @@ function loadSecret(): string {
   return secret;
 }
 
+/**
+ * TRUST_PROXY: unset/false = use the socket address; true = trust every hop (only behind a proxy you control);
+ * a number = trust that many hops; otherwise a comma list of proxy IPs/CIDRs.
+ */
+function trustProxy(value: string | undefined): boolean | number | string[] {
+  if (!value || value === 'false') return false;
+  if (value === 'true') return true;
+  if (/^d+$/.test(value)) return Number(value);
+  return value.split(',').map((v) => v.trim()).filter(Boolean);
+}
+
 export const config = {
   port: int(process.env.PORT, 3000),
   host: process.env.HOST ?? '0.0.0.0',
@@ -32,6 +43,7 @@ export const config = {
   anthropicModel: process.env.ANTHROPIC_MODEL ?? 'claude-opus-5-5',
   aiEnabled: Boolean(process.env.ANTHROPIC_API_KEY) && process.env.AI_MATCHING !== 'off',
   webDist: process.env.WEB_DIST ?? path.resolve(import.meta.dirname, '../../web/dist'),
+  trustProxy: trustProxy(process.env.TRUST_PROXY),
   isProduction: process.env.NODE_ENV === 'production',
 };
 export type Config = typeof config;

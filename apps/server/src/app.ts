@@ -15,7 +15,7 @@ export async function buildApp(opts: { config?: Config; db?: Db; logger?: boolea
   const config = opts.config ?? defaultConfig;
   const app = Fastify({
     logger: opts.logger ?? { level: config.isProduction ? 'info' : 'warn' },
-    trustProxy: true,
+    trustProxy: config.trustProxy,
     bodyLimit: 1024 * 1024,
   });
 

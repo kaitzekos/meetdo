@@ -39,7 +39,7 @@ export const eventsModule: MeetdoModule = {
       publicUrl: ctx.config.publicUrl,
     }));
 
-    app.get<{ Params: { code: string } }>('/api/events/by-code/:code', async (req) => {
+    app.get<{ Params: { code: string } }>('/api/events/by-code/:code', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
       const event = getEventByCode(ctx, req.params.code.replace(/\D/g, ''));
       if (!event) throw new HttpError(404, 'No event with that code. Check the number and try again.');
       return { event: toPublic(event), settings: readSettings(event) };
