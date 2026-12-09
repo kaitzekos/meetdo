@@ -1,4 +1,10 @@
-import type { LeaderboardRow, NominationsSnapshot, RoundState, RoundSummary, SubmissionLogItem } from '@meetdo/shared';
+import type {
+  LeaderboardRow,
+  NominationsSnapshot,
+  RoundState,
+  RoundSummary,
+  SubmissionLogItem,
+} from '@meetdo/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useKeyedState } from '../../lib/keyedState';
 import { api } from '../../lib/api';
@@ -12,8 +18,9 @@ export interface PublicBoard {
 
 /** Rounds for the staff dashboard, live. */
 export function useRounds(session: StaffSession) {
-  const initial = (session.hello.modules.nominations as { rounds?: RoundSummary[] } | undefined)?.rounds ?? [];
-  const [rounds, setRounds] = useKeyedState<RoundSummary[]>(initial, session.hello);
+  const initial =
+    (session.hello.modules.nominations as { rounds?: RoundSummary[] } | undefined)?.rounds ?? [];
+  const [rounds, setRounds] = useKeyedState<RoundSummary[]>(initial, session.hello.modules);
   useSocketEvent<RoundSummary[]>(session.live.socket, 'nominations:rounds', setRounds);
   return rounds;
 }
@@ -36,7 +43,7 @@ export function useRoundSnapshot(session: StaffSession, roundId: string | null) 
   // Refetch on round change and after every reconnect (a new hello).
   useEffect(() => {
     refresh();
-  }, [refresh, session.hello]);
+  }, [refresh, session.hello.modules]);
 
   useSocketEvent<NominationsSnapshot>(session.live.socket, 'nominations:snapshot', (s) => {
     if (s.round.id === roundId) setSnap(s);
@@ -62,16 +69,20 @@ export function useSubmissionLog(session: StaffSession, roundId: string | null, 
 
 /** The public board (open round, else the latest finished one) for audience, presenter and overlay. */
 export function usePublicBoard(session: AudienceSession, pinnedRoundId?: string | null) {
-  const fromHello = (session.hello.modules.nominations as { board?: PublicBoard } | undefined)?.board ?? null;
+  const fromHello =
+    (session.hello.modules.nominations as { board?: PublicBoard } | undefined)?.board ?? null;
   // Unpinned boards start from each fresh snapshot; pinned boards are fetched for their round.
-  const [board, setBoard] = useKeyedState<PublicBoard | null>(pinnedRoundId ? null : fromHello, pinnedRoundId ? `pin:${pinnedRoundId}` : session.hello);
+  const [board, setBoard] = useKeyedState<PublicBoard | null>(
+    pinnedRoundId ? null : fromHello,
+    pinnedRoundId ? `pin:${pinnedRoundId}` : session.hello.modules,
+  );
 
   useEffect(() => {
     if (!pinnedRoundId) return;
     api<PublicBoard>(`/api/public/${session.code}/board?round=${encodeURIComponent(pinnedRoundId)}`)
       .then(setBoard)
       .catch(() => setBoard({ round: null, leaderboard: [] }));
-  }, [session.hello, pinnedRoundId, session.code, setBoard]);
+  }, [session.hello.modules, pinnedRoundId, session.code, setBoard]);
 
   useSocketEvent<PublicBoard>(session.live.socket, 'nominations:board', (b) => {
     if (!pinnedRoundId || b.round?.id === pinnedRoundId) setBoard(b);
