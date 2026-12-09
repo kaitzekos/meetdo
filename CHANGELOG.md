@@ -7,6 +7,7 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 ### Added
 
 - **Meeting bot**: paste a Google Meet, Teams or Zoom link and a bot joins under its own name, waits for the host to let it in, and reads the chat. It never talks or posts, and turns itself off when the meeting ends. It runs in a separate worker (`apps/meeting-bot`, Docker Compose profile `bot`) and is off until the server sets `BOT_RUNNER`. The source card shows each step as it happens. Not yet tested against live meetings.
+- Meeting bots can run on Fly.io (`BOT_RUNNER=fly`): each bot gets its own Machine, which destroys itself when the bot leaves. The repository has a ready `fly.toml`, and each release also publishes the bot image `ghcr.io/kaitzekos/meetdo-bot`.
 - The README shows how to run the published Docker image with one `docker run` command.
 - The dashboard's Links section says who can open your links (only this computer, the same Wi-Fi or anyone) and how to reach more people.
 - **Share publicly**: one button in the dashboard gives meetdo a free public https address through a Cloudflare quick tunnel, so people anywhere can join without a server or an account. Join links and QR codes switch to it on every screen. Turn it off with `PUBLIC_SHARE=off`.
@@ -29,6 +30,7 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 
 ### Security
 
+- The event creation password is compared in constant time.
 - `ws` (used by the Socket.IO client) is pinned to 8.23.1 or later, which fixes a memory exhaustion advisory ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)).
 
 ## [0.1.0] - 2026-12-09
