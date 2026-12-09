@@ -13,7 +13,13 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 
 ### Changed
 
+- Phones joining an event download about a third less: each screen now loads on its own, so the audience page no longer carries the dashboard.
+- The README says plainly which chat sources have been tested against the real platform.
 - A host who opens meetdo on `localhost` now gets join links and QR codes with the computer's Wi-Fi address, so phones on the same network can join. A set `PUBLIC_URL` is used instead when there is one.
+
+### Security
+
+- `ws` (used by the Socket.IO client) is pinned to 8.23.1 or later, which fixes a memory exhaustion advisory ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)).
 
 ## [0.1.0] - 2026-12-09
 
