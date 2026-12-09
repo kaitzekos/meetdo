@@ -13,7 +13,7 @@ npm run dev
 
 If `npm install` fails while building better-sqlite3 (common on Windows without the Visual Studio C++ tools), run `npm install --ignore-scripts` instead. better-sqlite3 ships prebuilt binaries, so it still works.
 
-The server runs on http://localhost:3000 and the web app on http://localhost:5173. On Windows, run `npm run dev:server` and `npm run dev:web` in two terminals.
+The server runs on http://localhost:3000 and the web app on http://localhost:5173.
 
 The repository is an npm workspace:
 

@@ -13,7 +13,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @meetdo/server & npm run dev --workspace @meetdo/web",
+    "dev": "node scripts/dev.mjs",
     "dev:server": "npm run dev --workspace @meetdo/server",
     "dev:web": "npm run dev --workspace @meetdo/web",
     "build": "npm run build --workspace @meetdo/web && npm run build --workspace @meetdo/server",
