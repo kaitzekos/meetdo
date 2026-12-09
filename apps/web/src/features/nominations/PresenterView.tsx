@@ -10,6 +10,8 @@ export function NominationsPresenter({ session, itemId }: { session: AudienceSes
   if (!round) return <JoinSplash title={session.hello.event.title} />;
   const rows = (board?.leaderboard ?? []).filter((r) => r.count > 0).slice(0, 8).map((r) => ({ id: r.nomineeId, name: r.name, count: r.count }));
   const total = (board?.leaderboard ?? []).reduce((n, r) => n + r.count, 0);
+  // Match the audience page: with page nominations on, people send names from their phones; otherwise only the chat counts.
+  const openText = session.hello.settings.audienceNominations ? 'Scan the code and type your nominee’s full name.' : 'Type your nominee’s full name in the chat.';
 
   return (
     <div className="flex h-full flex-col gap-[3vh]">
@@ -19,7 +21,7 @@ export function NominationsPresenter({ session, itemId }: { session: AudienceSes
         </h1>
         <p className="mt-3 text-[clamp(1.1rem,1.6vw,1.75rem)] font-bold">
           {round.state === 'open'
-            ? 'Type your nominee’s full name in the chat.'
+            ? openText
             : round.state === 'paused'
               ? 'Nominations are paused.'
               : round.state === 'locked'

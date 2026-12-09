@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 /**
  * State seeded from a prop that starts over whenever `key` changes (for example a fresh server snapshot),
@@ -11,7 +11,11 @@ export function useKeyedState<T>(seed: T, key: unknown): [T, (next: T | ((prev: 
     current = { key, value: seed };
     setState(current);
   }
-  const set = (next: T | ((prev: T) => T)) =>
-    setState((s) => ({ key: s.key, value: typeof next === 'function' ? (next as (p: T) => T)(s.value) : next }));
+  // Stable like React's own setter, so effects can list it without re-running on every render.
+  const set = useCallback(
+    (next: T | ((prev: T) => T)) =>
+      setState((s) => ({ key: s.key, value: typeof next === 'function' ? (next as (p: T) => T)(s.value) : next })),
+    [],
+  );
   return [current.value, set];
 }
