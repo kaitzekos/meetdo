@@ -36,7 +36,12 @@ export function useLiveEvent(eventId: string | null | undefined, token?: string 
       setState((s) => ({ ...s, hello, status: 'live', error: null }));
     });
     socket.on('connect', () => setState((s) => ({ ...s, socket, status: s.hello ? 'live' : 'connecting' })));
-    socket.on('disconnect', () => setState((s) => ({ ...s, status: 'reconnecting' })));
+    socket.on('disconnect', (reason) => {
+      setState((s) => ({ ...s, status: 'reconnecting' }));
+      // The server drops staff connections when the operator link is replaced. Socket.IO does not retry
+      // a server-side disconnect by itself; reconnect so the token is checked again (a revoked one fails).
+      if (reason === 'io server disconnect') socket.connect();
+    });
     socket.on('connect_error', (err) => {
       const fatal = err.message in errorText;
       setState((s) => ({ ...s, status: fatal ? 'failed' : 'reconnecting', error: errorText[err.message] ?? null }));
