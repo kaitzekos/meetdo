@@ -4,7 +4,7 @@ import { InkBars } from '../components/InkBars';
 import { usePublicBoard } from '../features/nominations';
 import { useLiveEvent } from '../lib/socket';
 import type { AudienceSession } from '../modules/types';
-import { useEventByCode } from './Audience';
+import { useEventByCode } from '../lib/useEventByCode';
 
 /** Transparent leaderboard for OBS or StreamYard browser sources. Names and counts only. */
 export function Overlay() {

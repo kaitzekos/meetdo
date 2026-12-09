@@ -6,9 +6,10 @@ import { JoinTicket } from '../components/JoinTicket';
 import { LogoMark } from '../components/Logo';
 import { useLiveEvent } from '../lib/socket';
 import { useTitle } from '../lib/useTitle';
-import { presenterViews } from '../modules';
+import { presenterViews } from '../modules/presenter';
 import type { AudienceSession } from '../modules/types';
-import { Message, useEventByCode } from './Audience';
+import { Message } from '../components/Message';
+import { useEventByCode } from '../lib/useEventByCode';
 
 const IDLE_MS = 3000;
 

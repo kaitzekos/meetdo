@@ -1,42 +1,16 @@
-import type { EventPublic } from '@meetdo/shared';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { LinkBadge } from '../components/LinkBadge';
 import { LogoMark } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { ApiError, api } from '../lib/api';
+import { useEventByCode } from '../lib/useEventByCode';
+import { Message } from '../components/Message';
 import { useLiveEvent } from '../lib/socket';
 import { useTitle } from '../lib/useTitle';
-import { audiencePanels } from '../modules';
+import { audiencePanels } from '../modules/audience';
 import type { AudienceSession } from '../modules/types';
 
 const NAME_KEY = 'meetdo:name';
-
-/** Resolve a 6-digit code to an event id, with a clear message when it does not exist. */
-export function useEventByCode(code: string | undefined) {
-  const [event, setEvent] = useState<EventPublic | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  useEffect(() => {
-    if (!code) return;
-    api<{ event: EventPublic }>(`/api/events/by-code/${code}`)
-      .then((r) => setEvent(r.event))
-      .catch((e: Error) => {
-        setNotFound(e instanceof ApiError && e.status === 404);
-        setError(e.message);
-      });
-  }, [code]);
-  return { event, error, errorTitle: notFound ? 'Event not found' : 'Can’t open this event' };
-}
-
-export function Message({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 px-6">
-      <h1 className="display text-5xl">{title}</h1>
-      {children}
-    </main>
-  );
-}
 
 /** "Posting as …" in one line; tap to change. When the host requires a name and none is set, it opens and stays open until one is given. */
 function PostingAs({

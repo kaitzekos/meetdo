@@ -10,9 +10,9 @@ import { saveEvent, savedEvent } from '../lib/myEvents';
 import { useLiveEvent, useSocketEvent } from '../lib/socket';
 import { useTitle } from '../lib/useTitle';
 import type { Role } from '../lib/types';
-import { adminTabs } from '../modules';
+import { adminTabs } from '../modules/admin';
 import type { StaffSession } from '../modules/types';
-import { Message } from './Audience';
+import { Message } from '../components/Message';
 
 const hashToken = () => new URLSearchParams(window.location.hash.slice(1)).get('t');
 
