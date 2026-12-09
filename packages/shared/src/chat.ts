@@ -42,7 +42,10 @@ export const ingestBatchSchema = z.object({
 export const connectorRequirements: Partial<Record<ConnectorKind, string[][]>> = {
   'zoom-webhook': [['secretToken']],
   'zoom-rtms': [['clientId'], ['clientSecret'], ['secretToken']],
-  youtube: [['videoId', 'liveChatId'], ['apiKey', 'oauthToken']],
+  youtube: [
+    ['videoId', 'liveChatId'],
+    ['apiKey', 'oauthToken'],
+  ],
   twitch: [['broadcasterLogin', 'broadcasterId'], ['clientId'], ['userAccessToken']],
   discord: [['botToken'], ['channelId']],
   restream: [['accessToken', 'refreshToken']],
@@ -50,9 +53,15 @@ export const connectorRequirements: Partial<Record<ConnectorKind, string[][]>> =
   facebook: [['pageAccessToken'], ['liveVideoId']],
 };
 
-const filled = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null);
+const filled = (v: unknown) =>
+  typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null;
 
 /** The requirement groups this config leaves empty. */
-export function missingConnectorFields(kind: ConnectorKind, config: Record<string, unknown>): string[][] {
-  return (connectorRequirements[kind] ?? []).filter((group) => !group.some((key) => filled(config[key])));
+export function missingConnectorFields(
+  kind: ConnectorKind,
+  config: Record<string, unknown>,
+): string[][] {
+  return (connectorRequirements[kind] ?? []).filter(
+    (group) => !group.some((key) => filled(config[key])),
+  );
 }

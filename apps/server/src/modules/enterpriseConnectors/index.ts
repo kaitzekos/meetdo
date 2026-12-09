@@ -1,8 +1,19 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../../context';
 import { getConnector, setStatus, updateConnector } from '../../connectors/service';
-import { abortableSleep, checkFacebook, runFacebookLive, type FacebookLiveConfig } from '../../connectors/facebookLive';
-import { checkTeams, TeamsSession, teamsConfigProblem, type TeamsGraphConfig, type TeamsNotification } from '../../connectors/teamsGraph';
+import {
+  abortableSleep,
+  checkFacebook,
+  runFacebookLive,
+  type FacebookLiveConfig,
+} from '../../connectors/facebookLive';
+import {
+  checkTeams,
+  TeamsSession,
+  teamsConfigProblem,
+  type TeamsGraphConfig,
+  type TeamsNotification,
+} from '../../connectors/teamsGraph';
 import { HttpError } from '../../http/auth';
 import { ingestMessages } from '../../ingest/service';
 import { registerPullDriver, type PullConnectorDriver } from '../connectors';
@@ -11,14 +22,19 @@ import type { MeetdoModule } from '../types';
 /** Running Teams sessions by connector id, so the webhook routes can hand notifications to them. */
 export const teamsSessions = new Map<string, TeamsSession>();
 
-const receive = (ctx: AppContext, connectorId: string, eventId: string) => (messages: Parameters<typeof ingestMessages>[2]) => {
-  ingestMessages(ctx, eventId, messages);
-  setStatus(ctx, connectorId, 'receiving', null, true);
-};
+const receive =
+  (ctx: AppContext, connectorId: string, eventId: string) =>
+  (messages: Parameters<typeof ingestMessages>[2]) => {
+    ingestMessages(ctx, eventId, messages);
+    setStatus(ctx, connectorId, 'receiving', null, true);
+  };
 
 export const teamsDriver: PullConnectorDriver = {
   kind: 'teams-graph',
-  check: (ctx, config) => checkTeams(config as Partial<TeamsGraphConfig>, ctx.config.publicUrl, (input, init) => fetch(input, init)),
+  check: (ctx, config) =>
+    checkTeams(config as Partial<TeamsGraphConfig>, ctx.config.publicUrl, (input, init) =>
+      fetch(input, init),
+    ),
   start(ctx, connectorId, eventId, config) {
     const cfg = config as unknown as TeamsGraphConfig;
     const problem = teamsConfigProblem(cfg, ctx.config.publicUrl);
@@ -53,7 +69,8 @@ export const teamsDriver: PullConnectorDriver = {
 
 export const facebookDriver: PullConnectorDriver = {
   kind: 'facebook',
-  check: (_ctx, config) => checkFacebook(config as Partial<FacebookLiveConfig>, (input, init) => fetch(input, init)),
+  check: (_ctx, config) =>
+    checkFacebook(config as Partial<FacebookLiveConfig>, (input, init) => fetch(input, init)),
   start(ctx, connectorId, eventId, config) {
     const cfg = config as unknown as FacebookLiveConfig;
     if (!cfg.pageAccessToken?.trim() || !cfg.liveVideoId?.trim()) {
@@ -76,13 +93,23 @@ export const facebookDriver: PullConnectorDriver = {
       },
       abort.signal,
     ).catch(() => {
-      if (!abort.signal.aborted) setStatus(ctx, connectorId, 'error', 'The Facebook connector stopped unexpectedly. Disable and enable it to retry.');
+      if (!abort.signal.aborted)
+        setStatus(
+          ctx,
+          connectorId,
+          'error',
+          'The Facebook connector stopped unexpectedly. Disable and enable it to retry.',
+        );
     });
     return { stop: () => abort.abort() };
   },
 };
 
-type HookRoute = { Params: { cid: string }; Querystring: { validationToken?: string }; Body: unknown };
+type HookRoute = {
+  Params: { cid: string };
+  Querystring: { validationToken?: string };
+  Body: unknown;
+};
 
 /** Microsoft Teams (Graph change notifications) and Facebook Live comment connectors. */
 export const enterpriseConnectorsModule: MeetdoModule = {
@@ -103,19 +130,29 @@ export const enterpriseConnectorsModule: MeetdoModule = {
           done(err as Error, undefined);
         }
       });
-      const hook = (lifecycle: boolean) => async (req: FastifyRequest<HookRoute>, reply: FastifyReply) => {
-        const row = getConnector(ctx, req.params.cid);
-        if (!row || row.kind !== 'teams-graph' || !row.enabled) throw new HttpError(404, 'Unknown webhook');
-        // Subscription handshake: echo the decoded token as text/plain within 10 seconds.
-        const token = req.query.validationToken;
-        if (typeof token === 'string') return reply.code(200).type('text/plain; charset=utf-8').header('x-content-type-options', 'nosniff').send(token);
-        const value = (req.body as { value?: unknown } | null)?.value;
-        const items = Array.isArray(value) ? (value as TeamsNotification[]) : [];
-        const session = teamsSessions.get(row.id);
-        // Answer fast; clientState is checked and messages are fetched after the reply.
-        if (session && items.length) void (lifecycle ? session.handleLifecycle(items) : session.handleNotifications(items)).catch(() => {});
-        return reply.code(202).send();
-      };
+      const hook =
+        (lifecycle: boolean) => async (req: FastifyRequest<HookRoute>, reply: FastifyReply) => {
+          const row = getConnector(ctx, req.params.cid);
+          if (!row || row.kind !== 'teams-graph' || !row.enabled)
+            throw new HttpError(404, 'Unknown webhook');
+          // Subscription handshake: echo the decoded token as text/plain within 10 seconds.
+          const token = req.query.validationToken;
+          if (typeof token === 'string')
+            return reply
+              .code(200)
+              .type('text/plain; charset=utf-8')
+              .header('x-content-type-options', 'nosniff')
+              .send(token);
+          const value = (req.body as { value?: unknown } | null)?.value;
+          const items = Array.isArray(value) ? (value as TeamsNotification[]) : [];
+          const session = teamsSessions.get(row.id);
+          // Answer fast; clientState is checked and messages are fetched after the reply.
+          if (session && items.length)
+            void (
+              lifecycle ? session.handleLifecycle(items) : session.handleNotifications(items)
+            ).catch(() => {});
+          return reply.code(202).send();
+        };
       scope.post<HookRoute>('/hooks/teams/:cid', hook(false));
       scope.post<HookRoute>('/hooks/teams/:cid/lifecycle', hook(true));
     });

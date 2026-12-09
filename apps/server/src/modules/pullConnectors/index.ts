@@ -1,5 +1,11 @@
 import type { AppContext } from '../../context';
-import { defaultDeps, errText, type Deps, type DriverHandle, type Sink } from '../../connectors/pull/common';
+import {
+  defaultDeps,
+  errText,
+  type Deps,
+  type DriverHandle,
+  type Sink,
+} from '../../connectors/pull/common';
 import { checkDiscord, runDiscord } from '../../connectors/pull/discord';
 import { checkRestream, runRestream } from '../../connectors/pull/restream';
 import { checkTwitch, runTwitch } from '../../connectors/pull/twitch';
@@ -10,8 +16,16 @@ import { registerPullDriver } from '../connectors';
 import type { MeetdoModule } from '../types';
 
 /** Connects a driver to ingest and connector status, and mutes it once stopped so late callbacks are ignored. */
-export function wire<C>(run: (cfg: C, sink: Sink, deps: Deps) => DriverHandle, deps: Deps = defaultDeps) {
-  return (ctx: AppContext, connectorId: string, eventId: string, config: Record<string, unknown>): DriverHandle => {
+export function wire<C>(
+  run: (cfg: C, sink: Sink, deps: Deps) => DriverHandle,
+  deps: Deps = defaultDeps,
+) {
+  return (
+    ctx: AppContext,
+    connectorId: string,
+    eventId: string,
+    config: Record<string, unknown>,
+  ): DriverHandle => {
     let live = true;
     const sink: Sink = {
       messages(batch) {
@@ -44,9 +58,25 @@ export function wire<C>(run: (cfg: C, sink: Sink, deps: Deps) => DriverHandle, d
 export const pullConnectorsModule: MeetdoModule = {
   name: 'pullConnectors',
   start() {
-    registerPullDriver({ kind: 'youtube', start: wire(runYouTube), check: (_ctx, cfg) => checkYouTube(cfg, defaultDeps) });
-    registerPullDriver({ kind: 'twitch', start: wire(runTwitch), check: (_ctx, cfg) => checkTwitch(cfg, defaultDeps) });
-    registerPullDriver({ kind: 'discord', start: wire(runDiscord), check: (_ctx, cfg) => checkDiscord(cfg, defaultDeps) });
-    registerPullDriver({ kind: 'restream', start: wire(runRestream), check: (_ctx, cfg) => checkRestream(cfg, defaultDeps) });
+    registerPullDriver({
+      kind: 'youtube',
+      start: wire(runYouTube),
+      check: (_ctx, cfg) => checkYouTube(cfg, defaultDeps),
+    });
+    registerPullDriver({
+      kind: 'twitch',
+      start: wire(runTwitch),
+      check: (_ctx, cfg) => checkTwitch(cfg, defaultDeps),
+    });
+    registerPullDriver({
+      kind: 'discord',
+      start: wire(runDiscord),
+      check: (_ctx, cfg) => checkDiscord(cfg, defaultDeps),
+    });
+    registerPullDriver({
+      kind: 'restream',
+      start: wire(runRestream),
+      check: (_ctx, cfg) => checkRestream(cfg, defaultDeps),
+    });
   },
 };

@@ -9,7 +9,9 @@ describe('publicUrlProblem', () => {
 
   it('explains missing, local, private and plain http addresses', () => {
     expect(publicUrlProblem(null)).toMatch(/no public address/);
-    expect(publicUrlProblem('http://localhost:3000')).toMatch(/localhost only works on this computer/);
+    expect(publicUrlProblem('http://localhost:3000')).toMatch(
+      /localhost only works on this computer/,
+    );
     expect(publicUrlProblem('https://127.0.0.1')).toMatch(/cannot reach/);
     expect(publicUrlProblem('https://192.168.1.20:3000')).toMatch(/cannot reach/);
     expect(publicUrlProblem('https://[::1]:3000')).toMatch(/cannot reach/);

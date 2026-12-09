@@ -1,5 +1,19 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, CHECK_TIMEOUT_MS, drop, errText, fit, parseJson, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
+import {
+  backoffMs,
+  CHECK_TIMEOUT_MS,
+  drop,
+  errText,
+  fit,
+  parseJson,
+  secs,
+  str,
+  type CheckResult,
+  type Deps,
+  type DriverHandle,
+  type Sink,
+  type SocketLike,
+} from './common';
 
 /** One Discord text channel via Gateway v10. */
 export interface DiscordConfig {
@@ -34,7 +48,11 @@ interface DiscordMessage {
 }
 
 /** Maps a MESSAGE_CREATE payload from the chosen channel. Bots, webhooks and system messages are skipped. */
-export function mapDiscordMessage(d: DiscordMessage, channelId: string, now: number): NormalizedChatMessage | null {
+export function mapDiscordMessage(
+  d: DiscordMessage,
+  channelId: string,
+  now: number,
+): NormalizedChatMessage | null {
   if (d.channel_id !== channelId || d.author?.bot || d.webhook_id) return null;
   if (d.type !== undefined && d.type !== 0 && d.type !== 19) return null; // 0 default, 19 reply
   const text = str(d.content);
@@ -44,18 +62,31 @@ export function mapDiscordMessage(d: DiscordMessage, channelId: string, now: num
     connector: 'discord',
     platformMessageId: str(d.id),
     senderId: str(d.author.id),
-    senderName: str(d.member?.nick) ?? str(d.author.global_name) ?? str(d.author.username) ?? 'Discord member',
+    senderName:
+      str(d.member?.nick) ??
+      str(d.author.global_name) ??
+      str(d.author.username) ??
+      'Discord member',
     text,
     sentAt: Number.isFinite(ts) ? ts : now,
   });
 }
 
-const NO_CHANNEL = 'The bot cannot see that channel. Invite it to the server and give it View Channel and Read Message History there.';
+const NO_CHANNEL =
+  'The bot cannot see that channel. Invite it to the server and give it View Channel and Read Message History there.';
 /** Application flags that mean Message Content Intent is on (verified or unverified bots). */
 const MESSAGE_CONTENT_FLAGS = (1 << 18) | (1 << 19);
 
-async function lookupChannel(token: string, channelId: string, deps: Deps, signal?: AbortSignal): Promise<{ name?: string; problem?: string }> {
-  const res = await deps.fetch(`${API}/channels/${encodeURIComponent(channelId)}`, { headers: { Authorization: `Bot ${token}` }, signal });
+async function lookupChannel(
+  token: string,
+  channelId: string,
+  deps: Deps,
+  signal?: AbortSignal,
+): Promise<{ name?: string; problem?: string }> {
+  const res = await deps.fetch(`${API}/channels/${encodeURIComponent(channelId)}`, {
+    headers: { Authorization: `Bot ${token}` },
+    signal,
+  });
   if (res.status === 401) return { problem: FATAL_CLOSE[4004] };
   if (res.status === 403 || res.status === 404) return { problem: NO_CHANNEL };
   if (!res.ok) return {};
@@ -66,17 +97,24 @@ async function lookupChannel(token: string, channelId: string, deps: Deps, signa
 export async function checkDiscord(cfg: DiscordConfig, deps: Deps): Promise<CheckResult> {
   const token = str(cfg.botToken);
   const channelId = str(cfg.channelId);
-  if (!token || !channelId) return { ok: false, detail: 'Add the Discord bot token and the channel ID.' };
+  if (!token || !channelId)
+    return { ok: false, detail: 'Add the Discord bot token and the channel ID.' };
   const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS);
   try {
     const found = await lookupChannel(token, channelId, deps, signal);
     if (found.problem) return { ok: false, detail: found.problem };
-    const app = await deps.fetch(`${API}/applications/@me`, { headers: { Authorization: `Bot ${token}` }, signal });
+    const app = await deps.fetch(`${API}/applications/@me`, {
+      headers: { Authorization: `Bot ${token}` },
+      signal,
+    });
     if (app.ok) {
       const flags = Number(((await app.json()) as { flags?: number }).flags) || 0;
       if (!(flags & MESSAGE_CONTENT_FLAGS)) return { ok: false, detail: FATAL_CLOSE[4014]! };
     }
-    return { ok: true, detail: `The bot can read ${found.name ? `#${found.name}` : 'that channel'}.` };
+    return {
+      ok: true,
+      detail: `The bot can read ${found.name ? `#${found.name}` : 'that channel'}.`,
+    };
   } catch (err) {
     return { ok: false, detail: `Can't reach Discord (${errText(err)}).` };
   }
@@ -122,16 +160,24 @@ export function runDiscord(cfg: DiscordConfig, sink: Sink, deps: Deps): DriverHa
   const send = (op: number, d: unknown) => ws?.send(JSON.stringify({ op, d }));
 
   function open() {
-    const sock = new deps.WebSocket(session ? `${session.resumeUrl}/?v=10&encoding=json` : DISCORD_GATEWAY);
+    const sock = new deps.WebSocket(
+      session ? `${session.resumeUrl}/?v=10&encoding=json` : DISCORD_GATEWAY,
+    );
     ws = sock;
     let acked = true;
     sock.onmessage = (ev) => {
-      const p = parseJson(ev.data) as { op?: number; d?: unknown; s?: number | null; t?: string | null } | null;
+      const p = parseJson(ev.data) as {
+        op?: number;
+        d?: unknown;
+        s?: number | null;
+        t?: string | null;
+      } | null;
       if (!p) return;
       if (typeof p.s === 'number') seq = p.s;
       switch (p.op) {
         case 10: {
-          const interval = Number((p.d as { heartbeat_interval?: number }).heartbeat_interval) || 41_250;
+          const interval =
+            Number((p.d as { heartbeat_interval?: number }).heartbeat_interval) || 41_250;
           const beat = () => {
             if (!acked) return reconnect('Discord stopped answering heartbeats', 0);
             acked = false;
@@ -142,7 +188,12 @@ export function runDiscord(cfg: DiscordConfig, sink: Sink, deps: Deps): DriverHa
             heartbeat = setInterval(beat, interval);
           }, interval * deps.random());
           if (session) send(6, { token, session_id: session.id, seq });
-          else send(2, { token, intents: DISCORD_INTENTS, properties: { os: process.platform, browser: 'meetdo', device: 'meetdo' } });
+          else
+            send(2, {
+              token,
+              intents: DISCORD_INTENTS,
+              properties: { os: process.platform, browser: 'meetdo', device: 'meetdo' },
+            });
           break;
         }
         case 11:
@@ -164,7 +215,8 @@ export function runDiscord(cfg: DiscordConfig, sink: Sink, deps: Deps): DriverHa
         case 0:
           if (p.t === 'READY') {
             const d = p.d as { session_id?: string; resume_gateway_url?: string };
-            if (d.session_id && d.resume_gateway_url) session = { id: d.session_id, resumeUrl: d.resume_gateway_url.replace(/\/+$/, '') };
+            if (d.session_id && d.resume_gateway_url)
+              session = { id: d.session_id, resumeUrl: d.resume_gateway_url.replace(/\/+$/, '') };
           }
           if (p.t === 'READY' || p.t === 'RESUMED') {
             attempt = 0;

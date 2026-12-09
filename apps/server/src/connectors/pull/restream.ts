@@ -1,5 +1,19 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, CHECK_TIMEOUT_MS, drop, errText, fit, parseJson, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
+import {
+  backoffMs,
+  CHECK_TIMEOUT_MS,
+  drop,
+  errText,
+  fit,
+  parseJson,
+  secs,
+  str,
+  type CheckResult,
+  type Deps,
+  type DriverHandle,
+  type Sink,
+  type SocketLike,
+} from './common';
 
 /**
  * Restream's read-only chat WebSocket, which merges the chats of every channel the Restream account streams to.
@@ -33,7 +47,8 @@ export const RESTREAM_SOURCES: Record<number, { slug: string; name: string }> = 
   29: { slug: 'kick', name: 'Kick' },
   33: { slug: 'rumble', name: 'Rumble' },
 };
-const source = (id: unknown) => RESTREAM_SOURCES[Number(id)] ?? { slug: `source-${String(id)}`, name: `source ${String(id)}` };
+const source = (id: unknown) =>
+  RESTREAM_SOURCES[Number(id)] ?? { slug: `source-${String(id)}`, name: `source ${String(id)}` };
 
 interface RestreamFrame {
   action?: string;
@@ -47,7 +62,13 @@ interface RestreamFrame {
       text?: string;
       liveChatMessageId?: string;
       twitchMessageId?: string | null;
-      author?: { id?: string | number; username?: string; displayName?: string; nickname?: string | null; name?: string };
+      author?: {
+        id?: string | number;
+        username?: string;
+        displayName?: string;
+        nickname?: string | null;
+        name?: string;
+      };
     };
   };
 }
@@ -70,7 +91,8 @@ export function mapRestreamEvent(frame: RestreamFrame, now: number): NormalizedC
     connector: 'restream',
     platformMessageId: nativeId ? `${slug}:${nativeId}` : undefined,
     senderId: authorId ? `${slug}:${authorId}` : undefined,
-    senderName: str(a.displayName) ?? str(a.nickname) ?? str(a.name) ?? str(a.username) ?? `${name} viewer`,
+    senderName:
+      str(a.displayName) ?? str(a.nickname) ?? str(a.name) ?? str(a.username) ?? `${name} viewer`,
     text,
     sentAt: typeof frame.timestamp === 'number' ? Math.round(frame.timestamp * 1000) : now,
   });
@@ -86,12 +108,23 @@ export async function checkRestream(cfg: RestreamConfig, deps: Deps): Promise<Ch
   const accessToken = str(cfg.accessToken);
   const canRefresh = Boolean(str(cfg.refreshToken) && str(cfg.clientId) && str(cfg.clientSecret));
   if (!accessToken && !canRefresh) {
-    return { ok: false, detail: 'Add a Restream access token (or a refresh token with your app’s client ID and secret).' };
+    return {
+      ok: false,
+      detail:
+        'Add a Restream access token (or a refresh token with your app’s client ID and secret).',
+    };
   }
   const later = 'meetdo renews it with the refresh token when the source starts.';
-  if (!accessToken) return { ok: null, detail: `Testing would use up the refresh token, so it was not tested; ${later}` };
+  if (!accessToken)
+    return {
+      ok: null,
+      detail: `Testing would use up the refresh token, so it was not tested; ${later}`,
+    };
   try {
-    const res = await deps.fetch(PROFILE_URL, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    const res = await deps.fetch(PROFILE_URL, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
     if (res.ok) {
       const name = str(((await res.json().catch(() => ({}))) as { username?: string }).username);
       return { ok: true, detail: `The access token works${name ? ` for ${name}` : ''}.` };
@@ -101,7 +134,11 @@ export async function checkRestream(cfg: RestreamConfig, deps: Deps): Promise<Ch
     if (res.status === 401) {
       return canRefresh
         ? { ok: null, detail: `The access token has expired; ${later}` }
-        : { ok: false, detail: 'Restream rejected the access token (it lasts one hour). Add the refresh token and app details so meetdo can renew it.' };
+        : {
+            ok: false,
+            detail:
+              'Restream rejected the access token (it lasts one hour). Add the refresh token and app details so meetdo can renew it.',
+          };
     }
     return { ok: false, detail: `Restream answered HTTP ${res.status}.` };
   } catch (err) {
@@ -152,10 +189,15 @@ export function runRestream(cfg: RestreamConfig, sink: Sink, deps: Deps): Driver
         'Content-Type': 'application/x-www-form-urlencoded',
         Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
       },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken! }).toString(),
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken!,
+      }).toString(),
     });
     if (res.status === 400 || res.status === 401) {
-      throw new Fatal('Restream rejected the refresh token or app credentials (revoked or already used). Sign in to Restream again and paste the new tokens.');
+      throw new Fatal(
+        'Restream rejected the refresh token or app credentials (revoked or already used). Sign in to Restream again and paste the new tokens.',
+      );
     }
     if (!res.ok) throw new Error(`token refresh failed (HTTP ${res.status})`);
     const body = (await res.json()) as { access_token?: string; refresh_token?: string };
@@ -172,7 +214,9 @@ export function runRestream(cfg: RestreamConfig, sink: Sink, deps: Deps): Driver
     try {
       if (canRefresh && !fresh) await renew();
     } catch (err) {
-      return err instanceof Fatal ? fail(err.message) : retry(`Can't renew the Restream token (${errText(err)})`);
+      return err instanceof Fatal
+        ? fail(err.message)
+        : retry(`Can't renew the Restream token (${errText(err)})`);
     }
     if (stopped) return;
     const sock = new deps.WebSocket(`${WS_URL}?accessToken=${encodeURIComponent(accessToken!)}`);
@@ -193,7 +237,10 @@ export function runRestream(cfg: RestreamConfig, sink: Sink, deps: Deps): Driver
         sink.status('connected', 'Connected to Restream chat.');
       }
       if (frame.action === 'connection_info' && frame.payload?.status === 'error') {
-        sink.status('connected', `Connected to Restream, but ${source(frame.payload.eventSourceId).name} reports: ${frame.payload.reason ?? 'error'}.`);
+        sink.status(
+          'connected',
+          `Connected to Restream, but ${source(frame.payload.eventSourceId).name} reports: ${frame.payload.reason ?? 'error'}.`,
+        );
       }
       const msg = mapRestreamEvent(frame, Date.now());
       if (msg) sink.messages([msg]);
@@ -205,13 +252,16 @@ export function runRestream(cfg: RestreamConfig, sink: Sink, deps: Deps): Driver
       fresh = false;
       quickFailures++;
       if (!canRefresh && quickFailures >= 2) {
-        return retry('Restream keeps closing the connection. The access token may have expired (they last 1 hour); add a refresh token and app credentials, or paste a new token');
+        return retry(
+          'Restream keeps closing the connection. The access token may have expired (they last 1 hour); add a refresh token and app credentials, or paste a new token',
+        );
       }
       retry(`Restream closed the connection (code ${ev.code})`);
     };
   }
 
-  if (!accessToken && !canRefresh) fail('Add a Restream access token (or a refresh token with your app’s client ID and secret).');
+  if (!accessToken && !canRefresh)
+    fail('Add a Restream access token (or a refresh token with your app’s client ID and secret).');
   else void connect();
   return { stop };
 }

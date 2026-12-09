@@ -1,4 +1,13 @@
-import { constants, createDecipheriv, createHash, createHmac, createPrivateKey, privateDecrypt, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  constants,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  createPrivateKey,
+  privateDecrypt,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { NormalizedChatMessage } from '@meetdo/shared';
 
 /** Microsoft Teams meeting chat through Microsoft Graph change notifications. */
@@ -25,11 +34,16 @@ const RETRY_MS = [30_000, 60_000, 120_000, 300_000, 600_000];
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 /** Returns a plain sentence for the operator when the config cannot work, else null. */
-export function teamsConfigProblem(cfg: Partial<TeamsGraphConfig>, publicUrl: string | null): string | null {
-  if (!publicUrl || !publicUrl.startsWith('https://')) return "Set PUBLIC_URL to this server's public https address";
+export function teamsConfigProblem(
+  cfg: Partial<TeamsGraphConfig>,
+  publicUrl: string | null,
+): string | null {
+  if (!publicUrl || !publicUrl.startsWith('https://'))
+    return "Set PUBLIC_URL to this server's public https address";
   if (!str(cfg.tenantId) || !str(cfg.clientId) || !str(cfg.clientSecret) || !str(cfg.chatId))
     return 'Fill in the tenant id, client id, client secret and meeting chat id.';
-  if (!/^19:[^\s/?#]+$/.test(cfg.chatId!.trim())) return 'The meeting chat id should look like 19:meeting_…@thread.v2';
+  if (!/^19:[^\s/?#]+$/.test(cfg.chatId!.trim()))
+    return 'The meeting chat id should look like 19:meeting_…@thread.v2';
   if (Boolean(str(cfg.certificatePem)) !== Boolean(str(cfg.privateKeyPem)))
     return 'Give both the certificate and its private key, or neither.';
   if (str(cfg.privateKeyPem)) {
@@ -42,7 +56,14 @@ export function teamsConfigProblem(cfg: Partial<TeamsGraphConfig>, publicUrl: st
   return null;
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
 
 /** Teams message bodies are HTML. Keep the visible text (emoji alt text, mention names), drop the markup. */
 export function stripHtml(html: string): string {
@@ -75,7 +96,10 @@ export function mapTeamsMessage(raw: unknown, nowMs: number): NormalizedChatMess
   const userId = str(m.from?.user?.id);
   if (!userId) return null;
   const content = m.body?.content ?? '';
-  const text = (m.body?.contentType === 'html' ? stripHtml(content) : content.trim()).slice(0, 2000);
+  const text = (m.body?.contentType === 'html' ? stripHtml(content) : content.trim()).slice(
+    0,
+    2000,
+  );
   if (!text) return null;
   const sentAt = Date.parse(m.createdDateTime ?? '');
   return {
@@ -108,13 +132,15 @@ export function decryptResourceData(enc: EncryptedContent, privateKeyPem: string
   const data = Buffer.from(enc.data, 'base64');
   const expected = createHmac('sha256', key).update(data).digest();
   const given = Buffer.from(enc.dataSignature ?? '', 'base64');
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new Error('Notification signature mismatch');
+  if (expected.length !== given.length || !timingSafeEqual(expected, given))
+    throw new Error('Notification signature mismatch');
   const decipher = createDecipheriv('aes-256-cbc', key, key.subarray(0, 16));
   return JSON.parse(Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8'));
 }
 
 /** Base64 DER of a PEM certificate, as Graph's encryptionCertificate expects. */
-export const certificateBase64 = (pem: string) => pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
+export const certificateBase64 = (pem: string) =>
+  pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
 
 export class GraphError extends Error {
   constructor(
@@ -166,7 +192,11 @@ export class TeamsSession {
 
   async start(): Promise<void> {
     // A previous run (or crash) may have left a subscription; Graph rejects duplicates for the same resource.
-    if (this.cfg.subscriptionId) await this.graph('DELETE', `/subscriptions/${encodeURIComponent(this.cfg.subscriptionId)}`).catch(() => {});
+    if (this.cfg.subscriptionId)
+      await this.graph(
+        'DELETE',
+        `/subscriptions/${encodeURIComponent(this.cfg.subscriptionId)}`,
+      ).catch(() => {});
     if (this.stopped) return;
     this.deps.save({ notificationSecret: this.clientState });
     await this.subscribe();
@@ -200,12 +230,19 @@ export class TeamsSession {
         const raw =
           n.encryptedContent && this.rich
             ? decryptResourceData(n.encryptedContent, this.cfg.privateKeyPem!)
-            : await this.graph('GET', `/chats/${encodeURIComponent(this.cfg.chatId.trim())}/messages/${encodeURIComponent(id)}`);
+            : await this.graph(
+                'GET',
+                `/chats/${encodeURIComponent(this.cfg.chatId.trim())}/messages/${encodeURIComponent(id)}`,
+              );
         const msg = mapTeamsMessage(raw, this.deps.now());
         if (msg) out.push(msg);
       } catch (err) {
         this.seen.delete(id);
-        if (!this.stopped) this.deps.status('error', `Could not read a chat message. ${describeGraphError(err, this.hookBase)}`);
+        if (!this.stopped)
+          this.deps.status(
+            'error',
+            `Could not read a chat message. ${describeGraphError(err, this.hookBase)}`,
+          );
       }
     }
     if (out.length && !this.stopped) this.deps.ingest(out);
@@ -214,7 +251,8 @@ export class TeamsSession {
   async handleLifecycle(items: TeamsNotification[]): Promise<void> {
     for (const n of items) {
       if (!this.validState(n.clientState) || this.stopped) continue;
-      if (n.lifecycleEvent === 'reauthorizationRequired') await this.renew(); // PATCH reauthorizes and renews in one call
+      if (n.lifecycleEvent === 'reauthorizationRequired')
+        await this.renew(); // PATCH reauthorizes and renews in one call
       else if (n.lifecycleEvent === 'subscriptionRemoved') {
         this.subscriptionId = null;
         await this.subscribe();
@@ -244,7 +282,11 @@ export class TeamsSession {
         body.encryptionCertificate = b64;
         body.encryptionCertificateId = `meetdo-${createHash('sha256').update(b64).digest('hex').slice(0, 32)}`;
       }
-      const sub = await this.graph<{ id: string; expirationDateTime: string }>('POST', '/subscriptions', body);
+      const sub = await this.graph<{ id: string; expirationDateTime: string }>(
+        'POST',
+        '/subscriptions',
+        body,
+      );
       if (this.stopped) {
         void this.graph('DELETE', `/subscriptions/${encodeURIComponent(sub.id)}`).catch(() => {});
         return;
@@ -252,7 +294,10 @@ export class TeamsSession {
       this.subscriptionId = sub.id;
       this.deps.save({ subscriptionId: sub.id });
       this.failures = 0;
-      this.deps.status('connected', `Subscribed to the meeting chat${this.rich ? ' with encrypted content' : ''}. Waiting for messages.`);
+      this.deps.status(
+        'connected',
+        `Subscribed to the meeting chat${this.rich ? ' with encrypted content' : ''}. Waiting for messages.`,
+      );
       this.scheduleRenewal(sub.expirationDateTime);
     } catch (err) {
       this.retry(err, () => this.subscribe());
@@ -263,9 +308,13 @@ export class TeamsSession {
     if (this.stopped) return;
     if (!this.subscriptionId) return this.subscribe();
     try {
-      const sub = await this.graph<{ expirationDateTime: string }>('PATCH', `/subscriptions/${encodeURIComponent(this.subscriptionId)}`, {
-        expirationDateTime: this.expiry(),
-      });
+      const sub = await this.graph<{ expirationDateTime: string }>(
+        'PATCH',
+        `/subscriptions/${encodeURIComponent(this.subscriptionId)}`,
+        {
+          expirationDateTime: this.expiry(),
+        },
+      );
       this.failures = 0;
       this.scheduleRenewal(sub.expirationDateTime);
     } catch (err) {
@@ -289,7 +338,11 @@ export class TeamsSession {
         .filter((m): m is NormalizedChatMessage => m !== null && m.sentAt >= this.startedAt);
       if (msgs.length && !this.stopped) this.deps.ingest(msgs);
     } catch (err) {
-      if (!this.stopped) this.deps.status('error', `Could not catch up on missed messages. ${describeGraphError(err, this.hookBase)}`);
+      if (!this.stopped)
+        this.deps.status(
+          'error',
+          `Could not catch up on missed messages. ${describeGraphError(err, this.hookBase)}`,
+        );
     }
   }
 
@@ -299,7 +352,9 @@ export class TeamsSession {
 
   private scheduleRenewal(expirationDateTime: string) {
     const expiresAt = Date.parse(expirationDateTime);
-    const at = Number.isFinite(expiresAt) ? expiresAt - RENEW_BEFORE_MS : this.deps.now() + (SUBSCRIPTION_MINUTES * 60_000 - RENEW_BEFORE_MS);
+    const at = Number.isFinite(expiresAt)
+      ? expiresAt - RENEW_BEFORE_MS
+      : this.deps.now() + (SUBSCRIPTION_MINUTES * 60_000 - RENEW_BEFORE_MS);
     this.schedule(at - this.deps.now(), () => this.renew());
   }
 
@@ -307,7 +362,10 @@ export class TeamsSession {
     if (this.stopped) return;
     const delay = RETRY_MS[Math.min(this.failures, RETRY_MS.length - 1)]!;
     this.failures++;
-    this.deps.status('error', `${describeGraphError(err, this.hookBase)} Retrying in ${Math.round(delay / 1000)}s.`);
+    this.deps.status(
+      'error',
+      `${describeGraphError(err, this.hookBase)} Retrying in ${Math.round(delay / 1000)}s.`,
+    );
     this.schedule(delay, again);
   }
 
@@ -331,24 +389,37 @@ export class TeamsSession {
 
   private async accessToken(): Promise<string> {
     if (this.token && this.token.expiresAt - 60_000 > this.deps.now()) return this.token.value;
-    const res = await this.deps.fetch(`https://login.microsoftonline.com/${encodeURIComponent(this.cfg.tenantId.trim())}/oauth2/v2.0/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: this.cfg.clientId.trim(),
-        client_secret: this.cfg.clientSecret.trim(),
-        scope: 'https://graph.microsoft.com/.default',
-        grant_type: 'client_credentials',
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const json = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string };
+    const res = await this.deps.fetch(
+      `https://login.microsoftonline.com/${encodeURIComponent(this.cfg.tenantId.trim())}/oauth2/v2.0/token`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: this.cfg.clientId.trim(),
+          client_secret: this.cfg.clientSecret.trim(),
+          scope: 'https://graph.microsoft.com/.default',
+          grant_type: 'client_credentials',
+        }),
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      access_token?: string;
+      expires_in?: number;
+      error_description?: string;
+    };
     if (!res.ok || !json.access_token) {
       // error_description carries the AADSTS code and reason, never the secret.
       const why = str(json.error_description)?.split(/\r?\n/)[0]?.slice(0, 200);
-      throw new GraphError(401, `Microsoft sign-in failed${why ? ` (${why})` : ''}. Check the tenant id, client id and client secret.`);
+      throw new GraphError(
+        401,
+        `Microsoft sign-in failed${why ? ` (${why})` : ''}. Check the tenant id, client id and client secret.`,
+      );
     }
-    this.token = { value: json.access_token, expiresAt: this.deps.now() + (json.expires_in ?? 3600) * 1000 };
+    this.token = {
+      value: json.access_token,
+      expiresAt: this.deps.now() + (json.expires_in ?? 3600) * 1000,
+    };
     return json.access_token;
   }
 
@@ -356,36 +427,52 @@ export class TeamsSession {
     const token = await this.accessToken();
     const res = await this.deps.fetch(GRAPH + path, {
       method,
-      headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
       body: body ? JSON.stringify(body) : undefined,
       // Creating a subscription waits for Graph to validate both hook URLs.
       signal: AbortSignal.timeout(30_000),
     });
     if (res.status === 204) return undefined as T;
     const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    if (!res.ok) throw new GraphError(res.status, str(json.error?.message)?.slice(0, 300) ?? res.statusText);
+    if (!res.ok)
+      throw new GraphError(res.status, str(json.error?.message)?.slice(0, 300) ?? res.statusText);
     return json as T;
   }
 }
 
 /** A plain sentence for the dashboard. */
 export function describeGraphError(err: unknown, hookBase: string): string {
-  if (!(err instanceof GraphError)) return `Could not reach Microsoft (${err instanceof Error ? err.message : 'network error'}).`;
+  if (!(err instanceof GraphError))
+    return `Could not reach Microsoft (${err instanceof Error ? err.message : 'network error'}).`;
   if (err.message.startsWith('Microsoft sign-in failed')) return err.message;
   if (err.status === 401 || err.status === 403)
     return `Microsoft Graph refused access (${err.status}: ${err.message}). Check admin consent for Chat.Read.All and Teams protected API approval.`;
-  if (err.status === 404) return 'Microsoft Graph could not find that chat. Check the meeting chat id.';
+  if (err.status === 404)
+    return 'Microsoft Graph could not find that chat. Check the meeting chat id.';
   if (err.status === 400 && /validat/i.test(err.message))
     return `Microsoft could not validate ${hookBase} (${err.message}). Check that PUBLIC_URL is this server's public https address.`;
   return `Microsoft Graph error ${err.status}: ${err.message}`;
 }
 
 /** "Test connection": config shape, Microsoft sign-in, then one read of the chat (which needs the protected API approval). */
-export async function checkTeams(cfg: Partial<TeamsGraphConfig>, publicUrl: string | null, fetchFn: typeof fetch): Promise<{ ok: boolean; detail: string }> {
+export async function checkTeams(
+  cfg: Partial<TeamsGraphConfig>,
+  publicUrl: string | null,
+  fetchFn: typeof fetch,
+): Promise<{ ok: boolean; detail: string }> {
   const problem = teamsConfigProblem(cfg, publicUrl);
   if (problem) return { ok: false, detail: problem };
   const hookBase = `${publicUrl}/hooks/teams`;
-  const session = new TeamsSession(cfg as TeamsGraphConfig, hookBase, { fetch: fetchFn, now: Date.now, save() {}, status() {}, ingest() {} });
+  const session = new TeamsSession(cfg as TeamsGraphConfig, hookBase, {
+    fetch: fetchFn,
+    now: Date.now,
+    save() {},
+    status() {},
+    ingest() {},
+  });
   try {
     await session.probe();
     return { ok: true, detail: 'Signed in to Microsoft and read this meeting chat.' };

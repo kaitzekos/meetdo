@@ -48,11 +48,17 @@ export interface CheckResult {
 export const CHECK_TIMEOUT_MS = 10_000;
 
 /** Exponential backoff with jitter: 50-100% of min(max, base * 2^attempt). */
-export function backoffMs(attempt: number, random: () => number = Math.random, base = 1_000, max = 60_000): number {
+export function backoffMs(
+  attempt: number,
+  random: () => number = Math.random,
+  base = 1_000,
+  max = 60_000,
+): number {
   return Math.round(Math.min(max, base * 2 ** attempt) * (0.5 + random() / 2));
 }
 
-export const secs = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.max(1, Math.round(ms / 1000))}s`);
+export const secs = (ms: number) =>
+  ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.max(1, Math.round(ms / 1000))}s`;
 
 /** Resolves after `ms`, or as soon as the signal aborts. */
 export function delay(ms: number, signal: AbortSignal): Promise<void> {

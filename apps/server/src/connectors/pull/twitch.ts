@@ -1,5 +1,19 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, CHECK_TIMEOUT_MS, drop, errText, fit, parseJson, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
+import {
+  backoffMs,
+  CHECK_TIMEOUT_MS,
+  drop,
+  errText,
+  fit,
+  parseJson,
+  secs,
+  str,
+  type CheckResult,
+  type Deps,
+  type DriverHandle,
+  type Sink,
+  type SocketLike,
+} from './common';
 
 /** Twitch chat via EventSub over WebSocket, subscribed to channel.chat.message v1. */
 export interface TwitchConfig {
@@ -16,12 +30,17 @@ export const TWITCH_WS_URL = 'wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_
 const HELIX = 'https://api.twitch.tv/helix';
 const VALIDATE_URL = 'https://id.twitch.tv/oauth2/validate';
 const REVALIDATE_MS = 60 * 60_000;
-const BAD_TOKEN = 'Twitch rejected the user access token (expired or revoked). Generate a new one with the user:read:chat scope and paste it here.';
+const BAD_TOKEN =
+  'Twitch rejected the user access token (expired or revoked). Generate a new one with the user:read:chat scope and paste it here.';
 
 interface TwitchFrame {
   metadata?: { message_type?: string; message_timestamp?: string; subscription_type?: string };
   payload?: {
-    session?: { id?: string; keepalive_timeout_seconds?: number | null; reconnect_url?: string | null };
+    session?: {
+      id?: string;
+      keepalive_timeout_seconds?: number | null;
+      reconnect_url?: string | null;
+    };
     subscription?: { status?: string; type?: string };
     event?: {
       message_id?: string;
@@ -34,8 +53,15 @@ interface TwitchFrame {
 }
 
 /** Maps an EventSub channel.chat.message notification. The event has no timestamp, so the frame's is used. */
-export function mapTwitchNotification(frame: TwitchFrame, now: number): NormalizedChatMessage | null {
-  if (frame.metadata?.message_type !== 'notification' || frame.metadata.subscription_type !== 'channel.chat.message') return null;
+export function mapTwitchNotification(
+  frame: TwitchFrame,
+  now: number,
+): NormalizedChatMessage | null {
+  if (
+    frame.metadata?.message_type !== 'notification' ||
+    frame.metadata.subscription_type !== 'channel.chat.message'
+  )
+    return null;
   const e = frame.payload?.event;
   const text = str(e?.message?.text);
   if (!e || !text) return null;
@@ -51,9 +77,11 @@ export function mapTwitchNotification(frame: TwitchFrame, now: number): Normaliz
 }
 
 export function revocationDetail(status: string | undefined): string {
-  if (status === 'authorization_revoked') return 'Twitch access was revoked for this token. Generate a new user access token and paste it here.';
+  if (status === 'authorization_revoked')
+    return 'Twitch access was revoked for this token. Generate a new user access token and paste it here.';
   if (status === 'user_removed') return 'The Twitch user for this connector no longer exists.';
-  if (status === 'version_removed') return 'Twitch retired the chat subscription version meetdo uses. Update meetdo.';
+  if (status === 'version_removed')
+    return 'Twitch retired the chat subscription version meetdo uses. Update meetdo.';
   return `Twitch ended the chat subscription (${status ?? 'unknown reason'}).`;
 }
 
@@ -66,15 +94,31 @@ const twitchHeaders = (cfg: TwitchConfig) => ({
 });
 
 /** Checks the token's client, scope and user. Throws Fatal for problems the operator must fix. */
-async function validateTwitchToken(cfg: TwitchConfig, deps: Deps, signal?: AbortSignal): Promise<string> {
+async function validateTwitchToken(
+  cfg: TwitchConfig,
+  deps: Deps,
+  signal?: AbortSignal,
+): Promise<string> {
   const clientId = str(cfg.clientId);
-  const res = await deps.fetch(VALIDATE_URL, { headers: { Authorization: `OAuth ${str(cfg.userAccessToken)}` }, signal });
+  const res = await deps.fetch(VALIDATE_URL, {
+    headers: { Authorization: `OAuth ${str(cfg.userAccessToken)}` },
+    signal,
+  });
   if (res.status === 401) throw new Fatal(BAD_TOKEN);
   if (!res.ok) throw new Error(`token check failed (HTTP ${res.status})`);
   const v = (await res.json()) as { client_id?: string; user_id?: string; scopes?: string[] };
-  if (clientId && v.client_id && v.client_id !== clientId) throw new Fatal('This Twitch token was made for a different Client ID. Use the Client ID of the app that issued it.');
-  if (!v.scopes?.includes('user:read:chat')) throw new Fatal('The Twitch token is missing the user:read:chat scope. Generate a new one that includes it.');
-  if (cfg.botUserId && str(cfg.botUserId) !== v.user_id) throw new Fatal('The Twitch token belongs to a different user than the bot user ID. Clear the bot user ID or use that user’s token.');
+  if (clientId && v.client_id && v.client_id !== clientId)
+    throw new Fatal(
+      'This Twitch token was made for a different Client ID. Use the Client ID of the app that issued it.',
+    );
+  if (!v.scopes?.includes('user:read:chat'))
+    throw new Fatal(
+      'The Twitch token is missing the user:read:chat scope. Generate a new one that includes it.',
+    );
+  if (cfg.botUserId && str(cfg.botUserId) !== v.user_id)
+    throw new Fatal(
+      'The Twitch token belongs to a different user than the bot user ID. Clear the bot user ID or use that user’s token.',
+    );
   return v.user_id!;
 }
 
@@ -84,7 +128,10 @@ async function resolveTwitchIds(cfg: TwitchConfig, deps: Deps, signal?: AbortSig
   let broadcaster = str(cfg.broadcasterId);
   let channel = login ?? broadcaster!;
   if (!broadcaster) {
-    const res = await deps.fetch(`${HELIX}/users?login=${encodeURIComponent(login!)}`, { headers: twitchHeaders(cfg), signal });
+    const res = await deps.fetch(`${HELIX}/users?login=${encodeURIComponent(login!)}`, {
+      headers: twitchHeaders(cfg),
+      signal,
+    });
     if (res.status === 401) throw new Fatal(BAD_TOKEN);
     if (!res.ok) throw new Error(`channel lookup failed (HTTP ${res.status})`);
     const found = ((await res.json()) as { data?: { id?: string; login?: string }[] }).data?.[0];
@@ -96,8 +143,10 @@ async function resolveTwitchIds(cfg: TwitchConfig, deps: Deps, signal?: AbortSig
 }
 
 function twitchConfigProblem(cfg: TwitchConfig): string | undefined {
-  if (!str(cfg.clientId) || !str(cfg.userAccessToken)) return 'Add the Twitch Client ID and a user access token.';
-  if (!str(cfg.broadcasterLogin) && !str(cfg.broadcasterId)) return 'Add the Twitch channel name (or broadcaster ID) to read.';
+  if (!str(cfg.clientId) || !str(cfg.userAccessToken))
+    return 'Add the Twitch Client ID and a user access token.';
+  if (!str(cfg.broadcasterLogin) && !str(cfg.broadcasterId))
+    return 'Add the Twitch channel name (or broadcaster ID) to read.';
   return undefined;
 }
 
@@ -109,7 +158,10 @@ export async function checkTwitch(cfg: TwitchConfig, deps: Deps): Promise<CheckR
     const ids = await resolveTwitchIds(cfg, deps, AbortSignal.timeout(CHECK_TIMEOUT_MS));
     return { ok: true, detail: `The token works and can read chat for ${ids.channel}.` };
   } catch (err) {
-    return { ok: false, detail: err instanceof Fatal ? err.message : `Can't reach Twitch (${errText(err)}).` };
+    return {
+      ok: false,
+      detail: err instanceof Fatal ? err.message : `Can't reach Twitch (${errText(err)}).`,
+    };
   }
 }
 
@@ -177,10 +229,19 @@ export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHand
       sink.status('connected', `Listening to Twitch chat for ${ids!.channel}.`);
       return;
     }
-    const message = str(((await res.json().catch(() => ({}))) as { message?: string }).message) ?? `HTTP ${res.status}`;
+    const message =
+      str(((await res.json().catch(() => ({}))) as { message?: string }).message) ??
+      `HTTP ${res.status}`;
     if (res.status === 401) return fail(BAD_TOKEN);
-    if (res.status === 403) return fail(`Twitch refused to share this chat: ${message}. Check the token's user:read:chat scope.`);
-    retry(res.status === 429 ? 'Twitch says this token has too many chat connections' : `Twitch subscription failed (${message})`);
+    if (res.status === 403)
+      return fail(
+        `Twitch refused to share this chat: ${message}. Check the token's user:read:chat scope.`,
+      );
+    retry(
+      res.status === 429
+        ? 'Twitch says this token has too many chat connections'
+        : `Twitch subscription failed (${message})`,
+    );
   }
 
   function open(url: string, isReconnect: boolean) {
@@ -215,7 +276,10 @@ export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHand
             if (old && old !== sock) close(old);
           } else {
             const sessionId = frame.payload?.session?.id;
-            if (sessionId) subscribe(sessionId).catch((err) => retry(`Twitch subscription failed (${errText(err)})`));
+            if (sessionId)
+              subscribe(sessionId).catch((err) =>
+                retry(`Twitch subscription failed (${errText(err)})`),
+              );
           }
           break;
         }
@@ -245,7 +309,9 @@ export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHand
     try {
       ids ??= await resolveIds();
     } catch (err) {
-      return err instanceof Fatal ? fail(err.message) : retry(`Can't reach Twitch (${errText(err)})`);
+      return err instanceof Fatal
+        ? fail(err.message)
+        : retry(`Can't reach Twitch (${errText(err)})`);
     }
     if (!stopped) open(TWITCH_WS_URL, false);
   }

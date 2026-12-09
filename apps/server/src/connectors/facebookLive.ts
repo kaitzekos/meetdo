@@ -107,13 +107,22 @@ export function classifyFacebookError(status: number, body: unknown): FacebookEr
   const code = e.code;
   const msg = str(e.message)?.slice(0, 200);
   if (code === 190 || code === 102)
-    return new FacebookError('auth', 'Facebook rejected the Page access token (expired or revoked). Paste a fresh token.');
+    return new FacebookError(
+      'auth',
+      'Facebook rejected the Page access token (expired or revoked). Paste a fresh token.',
+    );
   if (code === 10 || (code !== undefined && code >= 200 && code < 300))
-    return new FacebookError('auth', `The token cannot read this video's comments${msg ? ` (${msg})` : ''}. It needs pages_read_engagement and pages_read_user_content.`);
+    return new FacebookError(
+      'auth',
+      `The token cannot read this video's comments${msg ? ` (${msg})` : ''}. It needs pages_read_engagement and pages_read_user_content.`,
+    );
   if (status === 429 || code === 4 || code === 17 || code === 32 || code === 613 || code === 80001)
     return new FacebookError('rate', 'Facebook rate limit reached.');
   if (status === 404 || code === 100)
-    return new FacebookError('unavailable', `Facebook could not open live comments for this video${msg ? ` (${msg})` : ''}. Check the live video id.`);
+    return new FacebookError(
+      'unavailable',
+      `Facebook could not open live comments for this video${msg ? ` (${msg})` : ''}. Check the live video id.`,
+    );
   return new FacebookError('transient', `Facebook error ${status}${msg ? `: ${msg}` : ''}.`);
 }
 
@@ -137,19 +146,33 @@ async function failure(res: Response): Promise<FacebookError> {
 }
 
 /** Reads the SSE stream until it ends. Returns how many comments arrived. */
-async function streamOnce(cfg: FacebookLiveConfig, deps: FacebookDeps, signal: AbortSignal): Promise<number> {
+async function streamOnce(
+  cfg: FacebookLiveConfig,
+  deps: FacebookDeps,
+  signal: AbortSignal,
+): Promise<number> {
   const local = new AbortController();
   const onAbort = () => local.abort();
   signal.addEventListener('abort', onAbort);
   let idle = setTimeout(onAbort, IDLE_MS);
   try {
-    const qs = new URLSearchParams({ access_token: cfg.pageAccessToken.trim(), comment_rate: 'ten_per_second', fields: FIELDS });
-    const res = await deps.fetch(`${STREAM}/${encodeURIComponent(cfg.liveVideoId.trim())}/live_comments?${qs}`, {
-      headers: { accept: 'text/event-stream' },
-      signal: local.signal,
+    const qs = new URLSearchParams({
+      access_token: cfg.pageAccessToken.trim(),
+      comment_rate: 'ten_per_second',
+      fields: FIELDS,
     });
+    const res = await deps.fetch(
+      `${STREAM}/${encodeURIComponent(cfg.liveVideoId.trim())}/live_comments?${qs}`,
+      {
+        headers: { accept: 'text/event-stream' },
+        signal: local.signal,
+      },
+    );
     if (!res.ok || !res.body) throw await failure(res);
-    deps.status('connected', 'Connected to the Facebook Live comment stream. Waiting for comments.');
+    deps.status(
+      'connected',
+      'Connected to the Facebook Live comment stream. Waiting for comments.',
+    );
     let count = 0;
     let streamError = null as FacebookError | null;
     const batch: NormalizedChatMessage[] = [];
@@ -190,7 +213,12 @@ async function streamOnce(cfg: FacebookLiveConfig, deps: FacebookDeps, signal: A
 }
 
 /** One poll of the comments edge. Returns the newest created_time seen (epoch seconds). */
-async function pollOnce(cfg: FacebookLiveConfig, deps: FacebookDeps, signal: AbortSignal, since: number): Promise<number> {
+async function pollOnce(
+  cfg: FacebookLiveConfig,
+  deps: FacebookDeps,
+  signal: AbortSignal,
+  since: number,
+): Promise<number> {
   const qs = new URLSearchParams({
     access_token: cfg.pageAccessToken.trim(),
     order: 'reverse_chronological',
@@ -200,17 +228,26 @@ async function pollOnce(cfg: FacebookLiveConfig, deps: FacebookDeps, signal: Abo
     limit: '100',
     since: String(since),
   });
-  const res = await deps.fetch(`${GRAPH}/${encodeURIComponent(cfg.liveVideoId.trim())}/comments?${qs}`, { signal });
+  const res = await deps.fetch(
+    `${GRAPH}/${encodeURIComponent(cfg.liveVideoId.trim())}/comments?${qs}`,
+    { signal },
+  );
   if (!res.ok) throw await failure(res);
   const json = (await res.json().catch(() => ({}))) as { data?: unknown[] };
-  const msgs = (json.data ?? []).map((c) => mapFacebookComment(c, deps.now())).filter((m): m is NormalizedChatMessage => m !== null);
+  const msgs = (json.data ?? [])
+    .map((c) => mapFacebookComment(c, deps.now()))
+    .filter((m): m is NormalizedChatMessage => m !== null);
   if (msgs.length) deps.ingest(msgs.reverse());
   // Overlap by one second: `since` is coarse and ingest drops duplicates by comment id.
   return msgs.reduce((max, m) => Math.max(max, Math.floor(m.sentAt / 1000) - 1), since);
 }
 
 /** Runs until stopped or the token is rejected. Streams first; polls when streaming is not available. */
-export async function runFacebookLive(cfg: FacebookLiveConfig, deps: FacebookDeps, signal: AbortSignal): Promise<void> {
+export async function runFacebookLive(
+  cfg: FacebookLiveConfig,
+  deps: FacebookDeps,
+  signal: AbortSignal,
+): Promise<void> {
   let failures = 0;
   let streamMisses = 0;
   let polling = false;
@@ -231,7 +268,10 @@ export async function runFacebookLive(cfg: FacebookLiveConfig, deps: FacebookDep
       failures = got ? 0 : failures + 1;
     } catch (err) {
       if (signal.aborted) return;
-      const e = err instanceof FacebookError ? err : new FacebookError('transient', 'Lost the connection to Facebook.');
+      const e =
+        err instanceof FacebookError
+          ? err
+          : new FacebookError('transient', 'Lost the connection to Facebook.');
       if (e.kind === 'auth') {
         deps.status('error', e.message);
         return;
@@ -239,7 +279,10 @@ export async function runFacebookLive(cfg: FacebookLiveConfig, deps: FacebookDep
       if (e.kind === 'unavailable' && !polling && ++streamMisses >= STREAM_ATTEMPTS) {
         polling = true;
         failures = 0;
-        deps.status('connected', 'Live comment streaming is not available for this video. Polling comments every few seconds instead.');
+        deps.status(
+          'connected',
+          'Live comment streaming is not available for this video. Polling comments every few seconds instead.',
+        );
         continue;
       }
       if (e.kind === 'rate') base = 60_000;
@@ -268,20 +311,33 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** "Test connection": reads the live video's status with the Page token. */
-export async function checkFacebook(cfg: Partial<FacebookLiveConfig>, fetchFn: typeof fetch): Promise<{ ok: boolean; detail: string }> {
+export async function checkFacebook(
+  cfg: Partial<FacebookLiveConfig>,
+  fetchFn: typeof fetch,
+): Promise<{ ok: boolean; detail: string }> {
   const token = str(cfg.pageAccessToken);
   const videoId = str(cfg.liveVideoId);
-  if (!token || !videoId) return { ok: false, detail: 'Fill in the Page access token and the live video id.' };
+  if (!token || !videoId)
+    return { ok: false, detail: 'Fill in the Page access token and the live video id.' };
   try {
     const qs = new URLSearchParams({ access_token: token, fields: 'status,title' });
-    const res = await fetchFn(`${GRAPH}/${encodeURIComponent(videoId)}?${qs}`, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetchFn(`${GRAPH}/${encodeURIComponent(videoId)}?${qs}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
     const body = (await res.json().catch(() => ({}))) as { status?: string };
     if (!res.ok) return { ok: false, detail: classifyFacebookError(res.status, body).message };
     const status = str(body.status)?.toUpperCase();
     if (status === 'LIVE') return { ok: true, detail: 'The token works and the video is live.' };
-    if (status === 'VOD' || status === 'LIVE_STOPPED') return { ok: false, detail: 'This live video has ended; there are no new comments to read.' };
-    return { ok: true, detail: `The token works. The video is not live yet${status ? ` (${status.toLowerCase().replace(/_/g, ' ')})` : ''}.` };
+    if (status === 'VOD' || status === 'LIVE_STOPPED')
+      return { ok: false, detail: 'This live video has ended; there are no new comments to read.' };
+    return {
+      ok: true,
+      detail: `The token works. The video is not live yet${status ? ` (${status.toLowerCase().replace(/_/g, ' ')})` : ''}.`,
+    };
   } catch (err) {
-    return { ok: false, detail: `Can't reach Facebook (${err instanceof Error ? err.message : 'network error'}).` };
+    return {
+      ok: false,
+      detail: `Can't reach Facebook (${err instanceof Error ? err.message : 'network error'}).`,
+    };
   }
 }
