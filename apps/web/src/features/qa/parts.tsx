@@ -2,8 +2,16 @@ import type { Question } from '@meetdo/shared';
 import { Star } from 'lucide-react';
 import type { QaSort } from './hooks';
 
-/** Popular / Recent as a pair of stamped buttons. */
-export function SortToggle({ sort, onChange }: { sort: QaSort; onChange(s: QaSort): void }) {
+/** Popular / Recent as a pair of stamped buttons. `touch` makes them full 44px targets for phones. */
+export function SortToggle({
+  sort,
+  onChange,
+  touch = false,
+}: {
+  sort: QaSort;
+  onChange(s: QaSort): void;
+  touch?: boolean;
+}) {
   const options: [QaSort, string][] = [
     ['popular', 'Popular'],
     ['recent', 'Recent'],
@@ -16,7 +24,7 @@ export function SortToggle({ sort, onChange }: { sort: QaSort; onChange(s: QaSor
           type="button"
           aria-pressed={sort === value}
           onClick={() => onChange(value)}
-          className={`btn btn-sm ${i ? '-ml-0.5' : ''} ${sort === value ? 'btn-yellow' : ''}`}
+          className={`btn btn-sm ${touch ? 'min-h-11' : ''} ${i ? '-ml-0.5' : ''} ${sort === value ? 'btn-yellow' : ''}`}
         >
           {label}
         </button>

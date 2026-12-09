@@ -1,11 +1,25 @@
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
-import { MAX_POLL_OPTIONS, MAX_WORDS_PER_DEVICE, type PollAnswer, type PollResults, type PollSummary, type PollType } from '@meetdo/shared';
+import {
+  MAX_POLL_OPTIONS,
+  MAX_WORDS_PER_DEVICE,
+  type PollAnswer,
+  type PollResults,
+  type PollSummary,
+  type PollType,
+} from '@meetdo/shared';
 import type { AppContext } from '../context';
 import { pollResponses, polls } from '../db/schema';
-import { normalizeWord, parseChatChoice, tallyChoices, tallyRatings, tallyWords } from '../domain/polls';
+import {
+  normalizeWord,
+  parseChatChoice,
+  tallyChoices,
+  tallyRatings,
+  tallyWords,
+} from '../domain/polls';
 import { getEvent, readActiveItem, readSettings, setActiveItem } from '../events/service';
 import type { RawMessage } from '../ingest/service';
 import { newId } from '../lib/crypto';
+import { noteActivity } from '../realtime/activity';
 
 type PollRow = typeof polls.$inferSelect;
 type ResponseRow = typeof pollResponses.$inferSelect;
@@ -34,25 +48,55 @@ const parse = <T>(json: string, fallback: T): T => {
 
 // ---------- reads ----------
 
-export const getPoll = (ctx: AppContext, pollId: string) => ctx.db.select().from(polls).where(eq(polls.id, pollId)).get();
+export const getPoll = (ctx: AppContext, pollId: string) =>
+  ctx.db.select().from(polls).where(eq(polls.id, pollId)).get();
 
 const pollRows = (ctx: AppContext, eventId: string) =>
-  ctx.db.select().from(polls).where(eq(polls.eventId, eventId)).orderBy(asc(polls.position), asc(polls.createdAt)).all();
+  ctx.db
+    .select()
+    .from(polls)
+    .where(eq(polls.eventId, eventId))
+    .orderBy(asc(polls.position), asc(polls.createdAt))
+    .all();
 
 const responseRows = (ctx: AppContext, pollId: string) =>
-  ctx.db.select().from(pollResponses).where(eq(pollResponses.pollId, pollId)).orderBy(asc(pollResponses.createdAt)).all();
+  ctx.db
+    .select()
+    .from(pollResponses)
+    .where(eq(pollResponses.pollId, pollId))
+    .orderBy(asc(pollResponses.createdAt))
+    .all();
 
 export const openPollFor = (ctx: AppContext, eventId: string) =>
-  ctx.db.select().from(polls).where(and(eq(polls.eventId, eventId), eq(polls.state, 'open'))).get();
+  ctx.db
+    .select()
+    .from(polls)
+    .where(and(eq(polls.eventId, eventId), eq(polls.state, 'open')))
+    .get();
 
 function results(poll: PollRow, rows: ResponseRow[]): PollResults {
   switch (poll.type) {
     case 'multiple_choice':
-      return { type: poll.type, counts: tallyChoices(rows.map((r) => parse<number[]>(r.value, [])), parse<string[]>(poll.options, []).length) };
+      return {
+        type: poll.type,
+        counts: tallyChoices(
+          rows.map((r) => parse<number[]>(r.value, [])),
+          parse<string[]>(poll.options, []).length,
+        ),
+      };
     case 'word_cloud':
-      return { type: poll.type, words: tallyWords(rows.map((r) => parse<string>(r.value, ''))).slice(0, MAX_LISTED_WORDS) };
+      return {
+        type: poll.type,
+        words: tallyWords(rows.map((r) => parse<string>(r.value, ''))).slice(0, MAX_LISTED_WORDS),
+      };
     case 'rating':
-      return { type: poll.type, ...tallyRatings(rows.map((r) => parse<number>(r.value, 0)), poll.scale) };
+      return {
+        type: poll.type,
+        ...tallyRatings(
+          rows.map((r) => parse<number>(r.value, 0)),
+          poll.scale,
+        ),
+      };
     case 'open_text':
       return {
         type: poll.type,
@@ -85,11 +129,20 @@ function summarize(ctx: AppContext, poll: PollRow): PollSummary {
 export function publicView(s: PollSummary): PollSummary {
   if (s.hideResults && s.state !== 'closed') return { ...s, results: null };
   if (s.results?.type === 'open_text')
-    return { ...s, results: { type: 'open_text', responses: s.results.responses.filter((r) => !r.hidden).map(({ id, text }) => ({ id, text })) } };
+    return {
+      ...s,
+      results: {
+        type: 'open_text',
+        responses: s.results.responses
+          .filter((r) => !r.hidden)
+          .map(({ id, text }) => ({ id, text })),
+      },
+    };
   return s;
 }
 
-export const listPolls = (ctx: AppContext, eventId: string) => pollRows(ctx, eventId).map((p) => summarize(ctx, p));
+export const listPolls = (ctx: AppContext, eventId: string) =>
+  pollRows(ctx, eventId).map((p) => summarize(ctx, p));
 
 export const publicPolls = (ctx: AppContext, eventId: string) =>
   pollRows(ctx, eventId)
@@ -119,7 +172,11 @@ const deviceRows = (ctx: AppContext, pollId: string, deviceId: string) =>
     .all();
 
 /** This device's answers to the event's visible polls, keyed by poll id. */
-export function answersFor(ctx: AppContext, eventId: string, deviceId: string): Record<string, PollAnswer> {
+export function answersFor(
+  ctx: AppContext,
+  eventId: string,
+  deviceId: string,
+): Record<string, PollAnswer> {
   const visible = pollRows(ctx, eventId).filter((p) => p.state !== 'draft');
   if (!visible.length) return {};
   const rows = ctx.db
@@ -149,8 +206,16 @@ export function answersFor(ctx: AppContext, eventId: string, deviceId: string): 
 const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; dirty: Set<string> }>();
 
 /** Sends staff the full list and the audience every changed poll. */
-export function publish(ctx: AppContext, eventId: string, pollId: string | null, immediate = false): void {
-  const entry = pending.get(eventId) ?? { timer: undefined as unknown as ReturnType<typeof setTimeout>, dirty: new Set<string>() };
+export function publish(
+  ctx: AppContext,
+  eventId: string,
+  pollId: string | null,
+  immediate = false,
+): void {
+  const entry = pending.get(eventId) ?? {
+    timer: undefined as unknown as ReturnType<typeof setTimeout>,
+    dirty: new Set<string>(),
+  };
   if (pollId) entry.dirty.add(pollId);
   const send = () => {
     pending.delete(eventId);
@@ -187,7 +252,8 @@ function cleanOptions(type: PollType, options: string[] | undefined): string[] {
   if (type !== 'multiple_choice') return [];
   const list = (options ?? []).map((o) => o.trim()).filter(Boolean);
   if (list.length < 2) throw new PollError('Add at least two options.');
-  if (list.length > MAX_POLL_OPTIONS) throw new PollError(`Use at most ${MAX_POLL_OPTIONS} options.`);
+  if (list.length > MAX_POLL_OPTIONS)
+    throw new PollError(`Use at most ${MAX_POLL_OPTIONS} options.`);
   return list;
 }
 
@@ -218,10 +284,17 @@ function requirePoll(ctx: AppContext, pollId: string): PollRow {
   return poll;
 }
 
-export function updatePoll(ctx: AppContext, pollId: string, patch: Partial<PollInput>): PollSummary {
+export function updatePoll(
+  ctx: AppContext,
+  pollId: string,
+  patch: Partial<PollInput>,
+): PollSummary {
   const poll = requirePoll(ctx, pollId);
   const type = patch.type ?? poll.type;
-  const options = patch.options !== undefined || patch.type !== undefined ? cleanOptions(type, patch.options ?? parse<string[]>(poll.options, [])) : parse<string[]>(poll.options, []);
+  const options =
+    patch.options !== undefined || patch.type !== undefined
+      ? cleanOptions(type, patch.options ?? parse<string[]>(poll.options, []))
+      : parse<string[]>(poll.options, []);
   const next = {
     type,
     title: patch.title !== undefined ? patch.title.trim() : poll.title,
@@ -237,14 +310,21 @@ export function updatePoll(ctx: AppContext, pollId: string, patch: Partial<PollI
     next.scale !== poll.scale ||
     options.length !== parse<string[]>(poll.options, []).length;
   if (shapeChanged && responseRows(ctx, pollId).length)
-    throw new PollError('This poll already has answers. Reset the results before changing the type, scale or number of options.', 409);
+    throw new PollError(
+      'This poll already has answers. Reset the results before changing the type, scale or number of options.',
+      409,
+    );
   ctx.db.update(polls).set(next).where(eq(polls.id, pollId)).run();
   publish(ctx, poll.eventId, pollId, true);
   return summarize(ctx, requirePoll(ctx, pollId));
 }
 
 /** Opening a poll closes any other open poll in the event: one question at a time. */
-export function setPollState(ctx: AppContext, pollId: string, state: 'open' | 'closed'): PollSummary {
+export function setPollState(
+  ctx: AppContext,
+  pollId: string,
+  state: 'open' | 'closed',
+): PollSummary {
   const poll = requirePoll(ctx, pollId);
   if (state === 'open') {
     const others = ctx.db
@@ -253,8 +333,12 @@ export function setPollState(ctx: AppContext, pollId: string, state: 'open' | 'c
       .where(and(eq(polls.eventId, poll.eventId), eq(polls.state, 'open'), ne(polls.id, pollId)))
       .all();
     ctx.db.transaction((tx) => {
-      for (const o of others) tx.update(polls).set({ state: 'closed' }).where(eq(polls.id, o.id)).run();
-      tx.update(polls).set({ state: 'open', openedAt: ctx.now() }).where(eq(polls.id, pollId)).run();
+      for (const o of others)
+        tx.update(polls).set({ state: 'closed' }).where(eq(polls.id, o.id)).run();
+      tx.update(polls)
+        .set({ state: 'open', openedAt: ctx.now() })
+        .where(eq(polls.id, pollId))
+        .run();
     });
     for (const o of others) publish(ctx, poll.eventId, o.id);
   } else {
@@ -284,15 +368,24 @@ export function deletePoll(ctx: AppContext, pollId: string): void {
 /** Puts the listed polls first, in this order; polls not listed keep their relative order after them. */
 export function reorderPolls(ctx: AppContext, eventId: string, ids: string[]): void {
   const rows = pollRows(ctx, eventId);
-  const listed = ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is PollRow => Boolean(r));
+  const listed = ids
+    .map((id) => rows.find((r) => r.id === id))
+    .filter((r): r is PollRow => Boolean(r));
   const ordered = [...new Set([...listed, ...rows])];
   ctx.db.transaction((tx) => {
-    ordered.forEach((r, position) => tx.update(polls).set({ position }).where(eq(polls.id, r.id)).run());
+    ordered.forEach((r, position) =>
+      tx.update(polls).set({ position }).where(eq(polls.id, r.id)).run(),
+    );
   });
   publish(ctx, eventId, null, true);
 }
 
-export function setResponseHidden(ctx: AppContext, pollId: string, responseId: string, hidden: boolean): void {
+export function setResponseHidden(
+  ctx: AppContext,
+  pollId: string,
+  responseId: string,
+  hidden: boolean,
+): void {
   const poll = requirePoll(ctx, pollId);
   const res = ctx.db
     .update(pollResponses)
@@ -311,12 +404,20 @@ export interface AnswerInput {
   rating?: number;
 }
 
-function replaceAnswer(ctx: AppContext, pollId: string, deviceId: string, value: unknown, at: number): void {
+function replaceAnswer(
+  ctx: AppContext,
+  pollId: string,
+  deviceId: string,
+  value: unknown,
+  at: number,
+): void {
   ctx.db.transaction((tx) => {
     tx.delete(pollResponses)
       .where(and(eq(pollResponses.pollId, pollId), eq(pollResponses.deviceId, deviceId)))
       .run();
-    tx.insert(pollResponses).values({ id: newId(), pollId, deviceId, value: JSON.stringify(value), createdAt: at }).run();
+    tx.insert(pollResponses)
+      .values({ id: newId(), pollId, deviceId, value: JSON.stringify(value), createdAt: at })
+      .run();
   });
 }
 
@@ -324,7 +425,12 @@ function replaceAnswer(ctx: AppContext, pollId: string, deviceId: string, value:
  * Records one device's answer to an open poll. Choice, rating and open text replace the device's
  * previous answer; word clouds collect up to three different words per device.
  */
-export function respond(ctx: AppContext, pollId: string, deviceId: string, input: AnswerInput): PollAnswer {
+export function respond(
+  ctx: AppContext,
+  pollId: string,
+  deviceId: string,
+  input: AnswerInput,
+): PollAnswer {
   const poll = requirePoll(ctx, pollId);
   if (poll.state !== 'open') throw new PollError('This poll is closed.', 409);
   const now = ctx.now();
@@ -334,14 +440,16 @@ export function respond(ctx: AppContext, pollId: string, deviceId: string, input
       const count = parse<string[]>(poll.options, []).length;
       const choices = [...new Set(input.choices ?? [])].sort((a, b) => a - b);
       if (!choices.length) throw new PollError('Pick an option first.');
-      if (choices.some((c) => !Number.isInteger(c) || c < 0 || c >= count)) throw new PollError('That option is not on this poll.');
+      if (choices.some((c) => !Number.isInteger(c) || c < 0 || c >= count))
+        throw new PollError('That option is not on this poll.');
       if (!poll.multiSelect && choices.length > 1) throw new PollError('Pick one option.');
       replaceAnswer(ctx, pollId, deviceId, choices, now);
       break;
     }
     case 'rating': {
       const r = input.rating;
-      if (r === undefined || !Number.isInteger(r) || r < 1 || r > poll.scale) throw new PollError(`Pick a score from 1 to ${poll.scale}.`);
+      if (r === undefined || !Number.isInteger(r) || r < 1 || r > poll.scale)
+        throw new PollError(`Pick a score from 1 to ${poll.scale}.`);
       replaceAnswer(ctx, pollId, deviceId, r, now);
       break;
     }
@@ -350,8 +458,15 @@ export function respond(ctx: AppContext, pollId: string, deviceId: string, input
       if (!w) throw new PollError('Type a word first.');
       const mine = deviceRows(ctx, pollId, deviceId);
       if (mine.some((r) => normalizeWord(parse<string>(r.value, ''))?.key === w.key)) break;
-      if (mine.length >= MAX_WORDS_PER_DEVICE) throw new PollError(`You have sent ${MAX_WORDS_PER_DEVICE} words, the most for this poll.`, 409);
-      ctx.db.insert(pollResponses).values({ id: newId(), pollId, deviceId, value: JSON.stringify(w.display), createdAt: now }).run();
+      if (mine.length >= MAX_WORDS_PER_DEVICE)
+        throw new PollError(
+          `You have sent ${MAX_WORDS_PER_DEVICE} words, the most for this poll.`,
+          409,
+        );
+      ctx.db
+        .insert(pollResponses)
+        .values({ id: newId(), pollId, deviceId, value: JSON.stringify(w.display), createdAt: now })
+        .run();
       break;
     }
     case 'open_text': {
@@ -359,12 +474,22 @@ export function respond(ctx: AppContext, pollId: string, deviceId: string, input
       if (!text) throw new PollError('Write an answer first.');
       const existing = deviceRows(ctx, pollId, deviceId)[0];
       // Editing keeps the row, so an answer staff hid stays hidden.
-      if (existing) ctx.db.update(pollResponses).set({ value: JSON.stringify(text), createdAt: now }).where(eq(pollResponses.id, existing.id)).run();
-      else ctx.db.insert(pollResponses).values({ id: newId(), pollId, deviceId, value: JSON.stringify(text), createdAt: now }).run();
+      if (existing)
+        ctx.db
+          .update(pollResponses)
+          .set({ value: JSON.stringify(text), createdAt: now })
+          .where(eq(pollResponses.id, existing.id))
+          .run();
+      else
+        ctx.db
+          .insert(pollResponses)
+          .values({ id: newId(), pollId, deviceId, value: JSON.stringify(text), createdAt: now })
+          .run();
       break;
     }
   }
   publish(ctx, poll.eventId, pollId);
+  noteActivity(ctx, poll.eventId, 'polls');
   return answerOf(poll, deviceRows(ctx, pollId, deviceId));
 }
 
@@ -386,5 +511,6 @@ export function voteFromChat(ctx: AppContext, event: EventRow, msg: RawMessage):
   if (latest && latest.createdAt > msg.sentAt) return true;
   replaceAnswer(ctx, poll.id, deviceId, [index], msg.sentAt);
   publish(ctx, event.id, poll.id);
+  noteActivity(ctx, event.id, 'polls');
   return true;
 }

@@ -1,21 +1,44 @@
 import type { CreatedEvent, EventSettings } from '@meetdo/shared';
-import { CopyPlus, Settings2 } from 'lucide-react';
+import { CopyPlus, KeyRound, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { ConfirmButton } from '../../components/ConfirmButton';
 import { LinkRow } from '../../components/CopyButton';
 import { ErrorText } from '../../components/ErrorText';
 import { joinUrl } from '../../components/JoinTicket';
+import { useAnnouncer } from '../../components/LiveRegion';
 import { api } from '../../lib/api';
 import { forgetEvent, saveEvent, savedEvent } from '../../lib/myEvents';
 import { useAction } from '../../lib/useAction';
 import type { AdminTab, StaffSession } from '../../modules/types';
 
 const toggles: { key: keyof EventSettings; title: string; detail: string }[] = [
-  { key: 'audienceNominations', title: 'Nominations from the audience page', detail: 'People who join with the code can nominate on their phone, as well as in the event chat.' },
-  { key: 'chatToQa', title: 'Chat questions go to Q&A', detail: 'Chat messages that start with “Q:” or end with a question mark join the Q&A queue.' },
-  { key: 'chatToPolls', title: 'Chat letters vote in polls', detail: 'A chat reply of just “A”, “B” or “C” votes in the open multiple-choice poll.' },
-  { key: 'qaModeration', title: 'Approve questions before they show', detail: 'New questions wait for a host to approve them.' },
-  { key: 'requireName', title: 'Ask the audience for a name', detail: 'People must enter a name before they take part.' },
+  {
+    key: 'audienceNominations',
+    title: 'Nominations from the audience page',
+    detail:
+      'People who join with the code can nominate on their phone, as well as in the event chat.',
+  },
+  {
+    key: 'chatToQa',
+    title: 'Chat questions go to Q&A',
+    detail: 'Chat messages that start with “Q:” or end with a question mark join the Q&A queue.',
+  },
+  {
+    key: 'chatToPolls',
+    title: 'Chat letters vote in polls',
+    detail: 'A chat reply of just “A”, “B” or “C” votes in the open multiple-choice poll.',
+  },
+  {
+    key: 'qaModeration',
+    title: 'Approve questions before they show',
+    detail: 'New questions wait for a host to approve them.',
+  },
+  {
+    key: 'requireName',
+    title: 'Ask the audience for a name',
+    detail: 'People must enter a name before they take part.',
+  },
 ];
 
 /** Same settings and nominations rounds (nominees and other names), in a new event with its own code and links. */
@@ -28,8 +51,19 @@ function DuplicateEvent({ session }: { session: StaffSession }) {
       onSubmit={(e) => {
         e.preventDefault();
         void a.run(async () => {
-          const ev = await api<CreatedEvent>(`/api/events/${session.eventId}/duplicate`, { body: { title: title.trim() || undefined }, token: session.token });
-          saveEvent({ id: ev.id, code: ev.code, title: ev.title, role: 'admin', token: ev.adminToken, operatorToken: ev.operatorToken, createdAt: ev.createdAt });
+          const ev = await api<CreatedEvent>(`/api/events/${session.eventId}/duplicate`, {
+            body: { title: title.trim() || undefined },
+            token: session.token,
+          });
+          saveEvent({
+            id: ev.id,
+            code: ev.code,
+            title: ev.title,
+            role: 'admin',
+            token: ev.adminToken,
+            operatorToken: ev.operatorToken,
+            createdAt: ev.createdAt,
+          });
           // A full load so the dashboard starts fresh with the new event's token.
           window.location.assign(`/admin/${ev.id}`);
         });
@@ -38,14 +72,80 @@ function DuplicateEvent({ session }: { session: StaffSession }) {
       <label className="label mb-0" htmlFor="dup-title">
         Name for the copy
       </label>
-      <input id="dup-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={`${session.hello.event.title} (copy)`} />
-      <p className="text-sm text-ink-2">Copies the settings and every nominations round with its nominees and other names, ready to open again. Chat sources, messages and results stay here.</p>
-      <button type="submit" className="btn self-start" disabled={a.busy}>
+      <input
+        id="dup-title"
+        className="field"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        maxLength={120}
+        placeholder={`${session.hello.event.title} (copy)`}
+        aria-describedby={a.error ? 'dup-hint dup-error' : 'dup-hint'}
+        aria-invalid={Boolean(a.error) || undefined}
+      />
+      <p id="dup-hint" className="text-sm text-ink-2">
+        Copies the settings and every nominations round with its nominees and other names, ready to
+        open again. Chat sources, messages and results stay here.
+      </p>
+      <button type="submit" className="btn self-start" aria-disabled={a.busy}>
         <CopyPlus size={16} aria-hidden />
         {a.busy ? 'Printing the copy…' : 'Duplicate this event'}
       </button>
-      <ErrorText>{a.error}</ErrorText>
+      <ErrorText id="dup-error">{a.error}</ErrorText>
     </form>
+  );
+}
+
+/** The team's operator link. A new one turns the old one off at once, so it asks for a second press. */
+function OperatorLink({ session }: { session: StaffSession }) {
+  const a = useAction();
+  const live = useAnnouncer();
+  const [token, setToken] = useState(() => savedEvent(session.eventId)?.operatorToken);
+  return (
+    <div className="flex flex-col gap-2">
+      {token ? (
+        <LinkRow
+          label="Operator link"
+          url={`${window.location.origin}/admin/${session.eventId}#t=${token}`}
+          secret
+          hint="For your team: runs nominations, review and chat sources, but cannot change settings or delete the event."
+        />
+      ) : (
+        <div className="flex flex-col gap-1">
+          <span className="label mb-0">Operator link</span>
+          <span className="text-sm text-ink-2">
+            Make a link for your team. Making a new one turns off the old one.
+          </span>
+        </div>
+      )}
+      <ConfirmButton
+        className="btn btn-sm self-start"
+        label="New operator link"
+        confirm="Press again: the old link stops working"
+        icon={<KeyRound size={16} aria-hidden />}
+        busy={a.busy}
+        onConfirm={() =>
+          void a.run(async () => {
+            const { operatorToken } = await api<{ operatorToken: string }>(
+              `/api/events/${session.eventId}/operator-link`,
+              { body: {}, token: session.token },
+            );
+            const ev = session.hello.event;
+            saveEvent({
+              id: session.eventId,
+              code: ev.code,
+              title: ev.title,
+              role: 'admin',
+              token: session.token,
+              operatorToken,
+            });
+            setToken(operatorToken);
+            live.say('New operator link ready. The old one no longer works.');
+          })
+        }
+      />
+      <ErrorText>{a.error}</ErrorText>
+      {live.region}
+    </div>
   );
 }
 
@@ -55,8 +155,6 @@ function SettingsTab({ session }: { session: StaffSession }) {
   const isAdmin = session.role === 'admin';
   const settings = session.hello.settings;
   const [pinned, setPinned] = useState<boolean | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const saved = savedEvent(session.eventId);
   const origin = window.location.origin;
   const code = session.hello.event.code;
 
@@ -72,16 +170,17 @@ function SettingsTab({ session }: { session: StaffSession }) {
         <h2 id="links-title" className="display text-4xl">
           Links
         </h2>
-        <LinkRow label="Audience" url={joinUrl(code)} hint={`Or go to ${window.location.host} and enter ${code}.`} />
-        <LinkRow label="Presenter screen" url={`${origin}/e/${code}/present`} hint="Open on the projector or share this window in your meeting." />
-        {isAdmin && saved?.operatorToken && (
-          <LinkRow
-            label="Operator link"
-            url={`${origin}/admin/${session.eventId}#t=${saved.operatorToken}`}
-            secret
-            hint="For your team: runs nominations, review and chat sources, but cannot change settings or delete the event."
-          />
-        )}
+        <LinkRow
+          label="Audience"
+          url={joinUrl(code)}
+          hint={`Or go to ${window.location.host} and enter ${code}.`}
+        />
+        <LinkRow
+          label="Presenter screen"
+          url={`${origin}/e/${code}/present`}
+          hint="Open on the projector or share this window in your meeting."
+        />
+        {isAdmin && <OperatorLink session={session} />}
         {isAdmin && (
           <LinkRow
             label="Admin link"
@@ -96,18 +195,29 @@ function SettingsTab({ session }: { session: StaffSession }) {
         <h2 id="settings-title" className="display text-4xl">
           Event settings
         </h2>
-        {!isAdmin && <p className="line-pending p-3 text-sm">Only the event admin can change these.</p>}
+        {!isAdmin && (
+          <p className="line-pending p-3 text-sm">Only the event admin can change these.</p>
+        )}
         <ul className="flex flex-col gap-2">
           {toggles.map((t) => (
             <li key={t.key}>
-              <label className={`flex gap-3 p-3 ${settings[t.key] ? 'line-live' : 'line-hair'} ${isAdmin ? 'cursor-pointer' : ''}`}>
+              <label
+                className={`flex gap-3 p-3 ${settings[t.key] ? 'line-live' : 'line-hair'} ${isAdmin ? 'cursor-pointer' : ''}`}
+              >
                 <input
                   type="checkbox"
                   className="mt-1 size-5 accent-[var(--pink-text)]"
                   checked={settings[t.key]}
-                  disabled={!isAdmin || a.busy}
+                  disabled={!isAdmin}
+                  aria-disabled={a.busy}
                   onChange={(e) =>
-                    a.run(() => api(`/api/events/${session.eventId}/settings`, { method: 'PATCH', body: { [t.key]: e.target.checked }, token: session.token }))
+                    a.run(() =>
+                      api(`/api/events/${session.eventId}/settings`, {
+                        method: 'PATCH',
+                        body: { [t.key]: e.target.checked },
+                        token: session.token,
+                      }),
+                    )
                   }
                 />
                 <span>
@@ -126,42 +236,50 @@ function SettingsTab({ session }: { session: StaffSession }) {
                 type="checkbox"
                 className="mt-1 size-5 accent-[var(--pink-text)]"
                 checked={pinned ?? false}
-                disabled={pinned === null || a.busy}
+                disabled={pinned === null}
+                aria-disabled={a.busy}
                 onChange={(e) => {
                   const next = e.target.checked;
                   void a.run(async () => {
-                    await api(`/api/events/${session.eventId}`, { method: 'PATCH', body: { pinned: next }, token: session.token });
+                    await api(`/api/events/${session.eventId}`, {
+                      method: 'PATCH',
+                      body: { pinned: next },
+                      token: session.token,
+                    });
                     setPinned(next);
                   });
                 }}
               />
               <span>
                 <span className="block font-bold">Keep this event</span>
-                <span className="block text-sm text-ink-2">Events are deleted after 30 days without activity unless kept, so results stay available for history.</span>
+                <span className="block text-sm text-ink-2">
+                  Events are deleted after 30 days without activity unless kept, so results stay
+                  available for history.
+                </span>
               </span>
             </label>
             <DuplicateEvent session={session} />
             <div className="perf pt-4">
-              <button
-                type="button"
-                className={`btn ${confirmDelete ? 'btn-pink' : ''}`}
-                disabled={a.busy}
-                onClick={() => {
-                  if (!confirmDelete) {
-                    setConfirmDelete(true);
-                    setTimeout(() => setConfirmDelete(false), 5000);
-                    return;
-                  }
+              <ConfirmButton
+                className="btn"
+                armedClassName="btn-pink"
+                label="Delete event"
+                confirm="Press again to delete everything"
+                busy={a.busy}
+                onConfirm={() =>
                   void a.run(async () => {
-                    await api(`/api/events/${session.eventId}`, { method: 'DELETE', token: session.token });
+                    await api(`/api/events/${session.eventId}`, {
+                      method: 'DELETE',
+                      token: session.token,
+                    });
                     forgetEvent(session.eventId);
                     navigate('/');
-                  });
-                }}
-              >
-                {confirmDelete ? 'Press again to delete everything' : 'Delete event'}
-              </button>
-              <p className="mt-2 text-sm text-ink-2">Deletes every round, message and result. This cannot be undone.</p>
+                  })
+                }
+              />
+              <p className="mt-2 text-sm text-ink-2">
+                Deletes every round, message and result. This cannot be undone.
+              </p>
             </div>
           </div>
         )}
@@ -171,4 +289,10 @@ function SettingsTab({ session }: { session: StaffSession }) {
   );
 }
 
-export const settingsAdminTab: AdminTab = { id: 'settings', label: 'Links and settings', icon: Settings2, order: 90, Component: SettingsTab };
+export const settingsAdminTab: AdminTab = {
+  id: 'settings',
+  label: 'Links and settings',
+  icon: Settings2,
+  order: 90,
+  Component: SettingsTab,
+};

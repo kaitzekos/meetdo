@@ -12,15 +12,22 @@ const prompt: Record<PollSummary['type'], string> = {
   open_text: 'Answer on your phone.',
 };
 
-export function PollsPresenter({ session, itemId }: { session: AudienceSession; itemId: string | null }) {
+export function PollsPresenter({
+  session,
+  itemId,
+}: {
+  session: AudienceSession;
+  itemId: string | null;
+}) {
   const { polls } = usePublicPolls(session);
   const poll = polls.find((p) => p.id === itemId);
   if (!poll) return <JoinSplash title={session.hello.event.title} />;
-  const chatVotes = poll.state === 'open' && poll.type === 'multiple_choice' && session.hello.settings.chatToPolls;
+  const chatVotes =
+    poll.state === 'open' && poll.type === 'multiple_choice' && session.hello.settings.chatToPolls;
 
   return (
-    <div className="flex h-full flex-col gap-[3vh]">
-      <div>
+    <>
+      <div className="stage-head">
         <h1 className="display max-w-[65%] text-[clamp(2.75rem,5.5vw,5.5rem)]">
           <Riso>{poll.title}</Riso>
         </h1>
@@ -29,12 +36,14 @@ export function PollsPresenter({ session, itemId }: { session: AudienceSession; 
           <span className="tnum ml-3 font-normal text-ink-2">{poll.respondents} answered</span>
         </p>
         {chatVotes && (
-          <p className="line-live mt-3 inline-block bg-yellow px-3 py-1 text-[clamp(1.1rem,1.6vw,1.75rem)] font-extrabold text-on-ink">{chatHint(poll.options.length)}</p>
+          <p className="line-live mt-3 inline-block bg-yellow px-3 py-1 text-[clamp(1.1rem,1.6vw,1.75rem)] font-extrabold text-on-ink">
+            {chatHint(poll.options.length)}
+          </p>
         )}
       </div>
-      <div className="min-h-0 flex-1">
+      <div className="stage-body">
         <PollResultsView poll={poll} size="room" />
       </div>
-    </div>
+    </>
   );
 }

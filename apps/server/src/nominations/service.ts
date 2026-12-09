@@ -18,6 +18,7 @@ import {
   type KnownNominee,
 } from '../domain/names';
 import { newId } from '../lib/crypto';
+import { noteActivity } from '../realtime/activity';
 import type { RawMessage } from '../ingest/service';
 
 type RoundRow = typeof nominationRounds.$inferSelect;
@@ -33,7 +34,13 @@ export class NominationError extends Error {
 
 /** Optional AI step. When set, uncertain or new names are queued instead of decided by rules. */
 export interface AiQueue {
-  enqueue(item: { submissionId: string; roundId: string; eventId: string; text: string; candidate: string | null }): void;
+  enqueue(item: {
+    submissionId: string;
+    roundId: string;
+    eventId: string;
+    text: string;
+    candidate: string | null;
+  }): void;
 }
 let aiQueue: AiQueue | null = null;
 export const setAiQueue = (q: AiQueue | null) => {
@@ -41,7 +48,8 @@ export const setAiQueue = (q: AiQueue | null) => {
 };
 
 /** Messages with real words and no links are worth an AI look when the rules find no name. */
-const worthAskingAi = (text: string) => text.length <= 300 && !/https?:\/\/|www\./i.test(text) && /\p{L}{2,}/u.test(text);
+const worthAskingAi = (text: string) =>
+  text.length <= 300 && !/https?:\/\/|www\./i.test(text) && /\p{L}{2,}/u.test(text);
 
 // ---------- reads ----------
 
@@ -131,7 +139,8 @@ export function snapshot(ctx: AppContext, roundId: string): NominationsSnapshot 
     .map(([nomineeId, count]) => ({ nomineeId, name: names.get(nomineeId) ?? '?', count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   // Nominees with zero votes still show (preloaded lists, merges in progress).
-  for (const n of known) if (!tally.counts.has(n.id)) board.push({ nomineeId: n.id, name: n.name, count: 0 });
+  for (const n of known)
+    if (!tally.counts.has(n.id)) board.push({ nomineeId: n.id, name: n.name, count: 0 });
 
   const review: ReviewItem[] = subs
     .filter((s) => s.status === 'ambiguous')
@@ -162,14 +171,22 @@ export function snapshot(ctx: AppContext, roundId: string): NominationsSnapshot 
 
 export function auditLog(ctx: AppContext, roundId: string) {
   const names = new Map(knownNominees(ctx, roundId).map((n) => [n.id, n.name]));
-  return roundSubmissions(ctx, roundId).map((s) => ({ ...s, nomineeName: s.nomineeId ? (names.get(s.nomineeId) ?? '') : '' }));
+  return roundSubmissions(ctx, roundId).map((s) => ({
+    ...s,
+    nomineeName: s.nomineeId ? (names.get(s.nomineeId) ?? '') : '',
+  }));
 }
 
 // ---------- live updates (debounced so bursts become one push) ----------
 
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 
-export function publish(ctx: AppContext, eventId: string, roundId: string, immediate = false): void {
+export function publish(
+  ctx: AppContext,
+  eventId: string,
+  roundId: string,
+  immediate = false,
+): void {
   const send = () => {
     pending.delete(roundId);
     // The round (or its event) may have been deleted while this push waited.
@@ -194,18 +211,31 @@ export function publish(ctx: AppContext, eventId: string, roundId: string, immed
 
 function assertEditable(round: RoundRow | undefined): RoundRow {
   if (!round) throw new NominationError('Round not found', 404);
-  if (round.state === 'locked') throw new NominationError('This round is locked; results are final.', 409);
+  if (round.state === 'locked')
+    throw new NominationError('This round is locked; results are final.', 409);
   return round;
 }
 
-function addNomineeRow(ctx: AppContext, roundId: string, name: string, aliases: string[], source: 'preload' | 'ai' | 'operator') {
+function addNomineeRow(
+  ctx: AppContext,
+  roundId: string,
+  name: string,
+  aliases: string[],
+  source: 'preload' | 'ai' | 'operator',
+) {
   const id = newId();
   ctx.db.insert(nominees).values({ id, roundId, name, createdAt: ctx.now() }).run();
-  for (const alias of aliases) ctx.db.insert(nomineeAliases).values({ id: newId(), nomineeId: id, alias, source }).run();
+  for (const alias of aliases)
+    ctx.db.insert(nomineeAliases).values({ id: newId(), nomineeId: id, alias, source }).run();
   return id;
 }
 
-export function createRound(ctx: AppContext, eventId: string, category: string, aliasList = ''): RoundSummary {
+export function createRound(
+  ctx: AppContext,
+  eventId: string,
+  category: string,
+  aliasList = '',
+): RoundSummary {
   const position = listRounds(ctx, eventId).length;
   const row: RoundRow = {
     id: newId(),
@@ -232,7 +262,8 @@ export function importNominees(ctx: AppContext, roundId: string, aliasList: stri
     const known = knownNominees(ctx, roundId);
     const existing = known.find((k) => normalizeName(k.name) === normalizeName(entry.name));
     if (existing) {
-      for (const alias of entry.aliases) addAlias(ctx, roundId, existing.id, alias, 'preload', false);
+      for (const alias of entry.aliases)
+        addAlias(ctx, roundId, existing.id, alias, 'preload', false);
     } else addNomineeRow(ctx, roundId, entry.name, entry.aliases, 'preload');
   }
   if (entries.length) publish(ctx, round.eventId, roundId, true);
@@ -242,7 +273,8 @@ export function importNominees(ctx: AppContext, roundId: string, aliasList: stri
 export function setRoundState(ctx: AppContext, roundId: string, state: RoundState): RoundSummary {
   const round = getRound(ctx, roundId);
   if (!round) throw new NominationError('Round not found', 404);
-  if (round.state === 'locked') throw new NominationError('This round is locked; results are final.', 409);
+  if (round.state === 'locked')
+    throw new NominationError('This round is locked; results are final.', 409);
   const patch: Partial<RoundRow> = { state };
   if (state === 'open') {
     if (!round.openedAt) patch.openedAt = ctx.now();
@@ -252,7 +284,13 @@ export function setRoundState(ctx: AppContext, roundId: string, state: RoundStat
     ctx.db
       .update(nominationRounds)
       .set({ state: 'paused' })
-      .where(and(eq(nominationRounds.eventId, round.eventId), eq(nominationRounds.state, 'open'), ne(nominationRounds.id, roundId)))
+      .where(
+        and(
+          eq(nominationRounds.eventId, round.eventId),
+          eq(nominationRounds.state, 'open'),
+          ne(nominationRounds.id, roundId),
+        ),
+      )
       .run();
   }
   if (state === 'closed' || state === 'locked') patch.closedAt = round.closedAt ?? ctx.now();
@@ -271,7 +309,11 @@ export function openRoundFor(ctx: AppContext, eventId: string): RoundRow | undef
 }
 
 /** Copies a round's category, nominees and aliases into a fresh draft (reuse for the next event or round). */
-export function duplicateRound(ctx: AppContext, roundId: string, targetEventId?: string): RoundSummary {
+export function duplicateRound(
+  ctx: AppContext,
+  roundId: string,
+  targetEventId?: string,
+): RoundSummary {
   const round = getRound(ctx, roundId);
   if (!round) throw new NominationError('Round not found', 404);
   const lines = knownNominees(ctx, roundId)
@@ -294,13 +336,26 @@ export function submitFromMessage(ctx: AppContext, eventId: string, msg: RawMess
 
   if (!candidate && aiQueue && worthAskingAi(msg.text)) {
     // The rules saw no plain name ("Priya for sure", "the host of that podcast"); let the AI read it.
-    ctx.db.insert(submissions).values({ ...base, status: 'pending', confidence: 0, reason: 'waiting for AI' }).run();
-    aiQueue.enqueue({ submissionId: id, roundId: round.id, eventId, text: msg.text, candidate: null });
+    ctx.db
+      .insert(submissions)
+      .values({ ...base, status: 'pending', confidence: 0, reason: 'waiting for AI' })
+      .run();
+    aiQueue.enqueue({
+      submissionId: id,
+      roundId: round.id,
+      eventId,
+      text: msg.text,
+      candidate: null,
+    });
     publish(ctx, eventId, round.id);
+    noteActivity(ctx, eventId, 'nominations');
     return true;
   }
   if (!candidate) {
-    ctx.db.insert(submissions).values({ ...base, status: 'ignored', reason: 'not a nomination', decidedBy: 'rule' }).run();
+    ctx.db
+      .insert(submissions)
+      .values({ ...base, status: 'ignored', reason: 'not a nomination', decidedBy: 'rule' })
+      .run();
     publish(ctx, eventId, round.id);
     return true;
   }
@@ -309,16 +364,33 @@ export function submitFromMessage(ctx: AppContext, eventId: string, msg: RawMess
   if (m.kind === 'match' && m.confidence >= AUTO_APPLY_CONFIDENCE) {
     ctx.db
       .insert(submissions)
-      .values({ ...base, status: 'valid', nomineeId: m.nomineeId, confidence: m.confidence, reason: m.reason, decidedBy: 'rule' })
+      .values({
+        ...base,
+        status: 'valid',
+        nomineeId: m.nomineeId,
+        confidence: m.confidence,
+        reason: m.reason,
+        decidedBy: 'rule',
+      })
       .run();
   } else if (aiQueue) {
-    ctx.db.insert(submissions).values({ ...base, status: 'pending', confidence: m.confidence, reason: 'waiting for AI' }).run();
+    ctx.db
+      .insert(submissions)
+      .values({ ...base, status: 'pending', confidence: m.confidence, reason: 'waiting for AI' })
+      .run();
     aiQueue.enqueue({ submissionId: id, roundId: round.id, eventId, text: msg.text, candidate });
   } else if (m.kind === 'new' && m.confidence >= AUTO_APPLY_CONFIDENCE) {
     const nomineeId = addNomineeRow(ctx, round.id, m.name, [], 'operator');
     ctx.db
       .insert(submissions)
-      .values({ ...base, status: 'valid', nomineeId, confidence: m.confidence, reason: m.reason, decidedBy: 'rule' })
+      .values({
+        ...base,
+        status: 'valid',
+        nomineeId,
+        confidence: m.confidence,
+        reason: m.reason,
+        decidedBy: 'rule',
+      })
       .run();
   } else {
     ctx.db
@@ -335,6 +407,7 @@ export function submitFromMessage(ctx: AppContext, eventId: string, msg: RawMess
       .run();
   }
   publish(ctx, eventId, round.id);
+  noteActivity(ctx, eventId, 'nominations');
   return true;
 }
 
@@ -362,7 +435,12 @@ export function applyAiDecisions(ctx: AppContext, roundId: string, decisions: Ai
   if (!round) return;
   // Locked results are final: answers that arrive after the lock change nothing.
   if (round.state === 'locked')
-    return releasePendingToRules(ctx, roundId, decisions.map((d) => d.submissionId), 'round was locked before the AI answered');
+    return releasePendingToRules(
+      ctx,
+      roundId,
+      decisions.map((d) => d.submissionId),
+      'round was locked before the AI answered',
+    );
   for (const d of decisions) {
     const sub = ctx.db.select().from(submissions).where(eq(submissions.id, d.submissionId)).get();
     if (!sub || sub.status !== 'pending') continue;
@@ -390,7 +468,14 @@ export function applyAiDecisions(ctx: AppContext, roundId: string, decisions: Ai
     }
     ctx.db
       .update(submissions)
-      .set({ status, nomineeId, suggestedName, confidence: d.confidence, reason: d.reason, decidedBy: 'ai' })
+      .set({
+        status,
+        nomineeId,
+        suggestedName,
+        confidence: d.confidence,
+        reason: d.reason,
+        decidedBy: 'ai',
+      })
       .where(eq(submissions.id, d.submissionId))
       .run();
   }
@@ -398,7 +483,12 @@ export function applyAiDecisions(ctx: AppContext, roundId: string, decisions: Ai
 }
 
 /** Falls back to rule decisions when the AI step fails, so nothing waits forever. */
-export function releasePendingToRules(ctx: AppContext, roundId: string, submissionIds: string[], reason: string): void {
+export function releasePendingToRules(
+  ctx: AppContext,
+  roundId: string,
+  submissionIds: string[],
+  reason: string,
+): void {
   const round = getRound(ctx, roundId);
   if (!round || !submissionIds.length) return;
   ctx.db
@@ -429,7 +519,10 @@ export function addAlias(
   if (!n) throw new NominationError('Nominee not found', 404);
   const norm = normalizeName(alias);
   if (!norm || [n.name, ...n.aliases].some((a) => normalizeName(a) === norm)) return;
-  ctx.db.insert(nomineeAliases).values({ id: newId(), nomineeId, alias: alias.trim(), source }).run();
+  ctx.db
+    .insert(nomineeAliases)
+    .values({ id: newId(), nomineeId, alias: alias.trim(), source })
+    .run();
   if (notify) publish(ctx, getRound(ctx, roundId)!.eventId, roundId, true);
 }
 
@@ -441,14 +534,25 @@ export function resolveSubmission(
 ): void {
   const { sub, round } = roundOfSubmission(ctx, submissionId);
   if ('ignore' in decision) {
-    ctx.db.update(submissions).set({ status: 'ignored', decidedBy: 'operator', reason: 'ignored by operator' }).where(eq(submissions.id, submissionId)).run();
+    ctx.db
+      .update(submissions)
+      .set({ status: 'ignored', decidedBy: 'operator', reason: 'ignored by operator' })
+      .where(eq(submissions.id, submissionId))
+      .run();
   } else {
     const nomineeId =
       'nomineeId' in decision ? decision.nomineeId : addNominee(ctx, round.id, decision.newName);
-    if (!knownNominees(ctx, round.id).some((k) => k.id === nomineeId)) throw new NominationError('Nominee not found', 404);
+    if (!knownNominees(ctx, round.id).some((k) => k.id === nomineeId))
+      throw new NominationError('Nominee not found', 404);
     ctx.db
       .update(submissions)
-      .set({ status: 'valid', nomineeId, confidence: 1, decidedBy: 'operator', reason: 'confirmed by operator' })
+      .set({
+        status: 'valid',
+        nomineeId,
+        confidence: 1,
+        decidedBy: 'operator',
+        reason: 'confirmed by operator',
+      })
       .where(eq(submissions.id, submissionId))
       .run();
     // Learn: the same wording counts automatically next time.
@@ -459,11 +563,20 @@ export function resolveSubmission(
 
 export function removeSubmission(ctx: AppContext, submissionId: string): void {
   const { round } = roundOfSubmission(ctx, submissionId);
-  ctx.db.update(submissions).set({ status: 'removed', decidedBy: 'operator', reason: 'removed by operator' }).where(eq(submissions.id, submissionId)).run();
+  ctx.db
+    .update(submissions)
+    .set({ status: 'removed', decidedBy: 'operator', reason: 'removed by operator' })
+    .where(eq(submissions.id, submissionId))
+    .run();
   publish(ctx, round.eventId, round.id, true);
 }
 
-export function renameNominee(ctx: AppContext, roundId: string, nomineeId: string, name: string): void {
+export function renameNominee(
+  ctx: AppContext,
+  roundId: string,
+  nomineeId: string,
+  name: string,
+): void {
   const round = assertEditable(getRound(ctx, roundId));
   const old = knownNominees(ctx, roundId).find((k) => k.id === nomineeId);
   if (!old) throw new NominationError('Nominee not found', 404);
@@ -473,16 +586,30 @@ export function renameNominee(ctx: AppContext, roundId: string, nomineeId: strin
 }
 
 /** Moves every nomination and alias from source into target, then remembers source's name as an alias. */
-export function mergeNominees(ctx: AppContext, roundId: string, sourceId: string, targetId: string): void {
+export function mergeNominees(
+  ctx: AppContext,
+  roundId: string,
+  sourceId: string,
+  targetId: string,
+): void {
   const round = assertEditable(getRound(ctx, roundId));
   if (sourceId === targetId) return;
   const known = knownNominees(ctx, roundId);
   const source = known.find((k) => k.id === sourceId);
-  if (!source || !known.some((k) => k.id === targetId)) throw new NominationError('Nominee not found', 404);
+  if (!source || !known.some((k) => k.id === targetId))
+    throw new NominationError('Nominee not found', 404);
   ctx.db.transaction((tx) => {
-    tx.update(submissions).set({ nomineeId: targetId }).where(eq(submissions.nomineeId, sourceId)).run();
-    tx.update(nomineeAliases).set({ nomineeId: targetId }).where(eq(nomineeAliases.nomineeId, sourceId)).run();
-    tx.insert(nomineeAliases).values({ id: newId(), nomineeId: targetId, alias: source.name, source: 'merge' }).run();
+    tx.update(submissions)
+      .set({ nomineeId: targetId })
+      .where(eq(submissions.nomineeId, sourceId))
+      .run();
+    tx.update(nomineeAliases)
+      .set({ nomineeId: targetId })
+      .where(eq(nomineeAliases.nomineeId, sourceId))
+      .run();
+    tx.insert(nomineeAliases)
+      .values({ id: newId(), nomineeId: targetId, alias: source.name, source: 'merge' })
+      .run();
     tx.delete(nominees).where(eq(nominees.id, sourceId)).run();
   });
   mergedInto.set(sourceId, targetId);
@@ -491,7 +618,9 @@ export function mergeNominees(ctx: AppContext, roundId: string, sourceId: string
 
 export function addNominee(ctx: AppContext, roundId: string, name: string): string {
   const round = assertEditable(getRound(ctx, roundId));
-  const existing = knownNominees(ctx, roundId).find((k) => normalizeName(k.name) === normalizeName(name));
+  const existing = knownNominees(ctx, roundId).find(
+    (k) => normalizeName(k.name) === normalizeName(name),
+  );
   if (existing) return existing.id;
   const id = addNomineeRow(ctx, roundId, name.trim(), [], 'operator');
   publish(ctx, round.eventId, roundId, true);
@@ -524,13 +653,31 @@ export function resultsCsv(ctx: AppContext, roundId: string): string {
   const snap = snapshot(ctx, roundId);
   return csv([
     ['rank', 'nominee', 'nominations', 'category', 'round_state'],
-    ...snap.leaderboard.map((r, i) => [i + 1, r.name, r.count, snap.round.category, snap.round.state]),
+    ...snap.leaderboard.map((r, i) => [
+      i + 1,
+      r.name,
+      r.count,
+      snap.round.category,
+      snap.round.state,
+    ]),
   ]);
 }
 
 export function auditCsv(ctx: AppContext, roundId: string): string {
   return csv([
-    ['sent_at_iso', 'connector', 'sender_name', 'sender_email', 'sender_key', 'message', 'status', 'nominee', 'confidence', 'decided_by', 'reason'],
+    [
+      'sent_at_iso',
+      'connector',
+      'sender_name',
+      'sender_email',
+      'sender_key',
+      'message',
+      'status',
+      'nominee',
+      'confidence',
+      'decided_by',
+      'reason',
+    ],
     ...auditLog(ctx, roundId).map((s) => [
       new Date(s.sentAt).toISOString(),
       s.connector,

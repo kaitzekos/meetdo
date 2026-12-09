@@ -13,9 +13,17 @@ import {
 } from '@meetdo/shared';
 import type { AppContext } from '../context';
 import { quizAnswers, quizPlayers, quizQuestions, quizzes } from '../db/schema';
-import { ANSWER_GRACE_MS, acceptsAnswer, answerPoints, nicknameKey, standings, type Standing } from '../domain/quiz';
+import {
+  ANSWER_GRACE_MS,
+  acceptsAnswer,
+  answerPoints,
+  nicknameKey,
+  standings,
+  type Standing,
+} from '../domain/quiz';
 import { setActiveItem } from '../events/service';
 import { newId } from '../lib/crypto';
+import { noteActivity } from '../realtime/activity';
 
 type QuizRow = typeof quizzes.$inferSelect;
 type QuestionRow = typeof quizQuestions.$inferSelect;
@@ -35,13 +43,24 @@ const TOP = 10;
 
 // ---------- reads ----------
 
-export const getQuiz = (ctx: AppContext, quizId: string) => ctx.db.select().from(quizzes).where(eq(quizzes.id, quizId)).get();
+export const getQuiz = (ctx: AppContext, quizId: string) =>
+  ctx.db.select().from(quizzes).where(eq(quizzes.id, quizId)).get();
 
 const questionsOf = (ctx: AppContext, quizId: string) =>
-  ctx.db.select().from(quizQuestions).where(eq(quizQuestions.quizId, quizId)).orderBy(asc(quizQuestions.position)).all();
+  ctx.db
+    .select()
+    .from(quizQuestions)
+    .where(eq(quizQuestions.quizId, quizId))
+    .orderBy(asc(quizQuestions.position))
+    .all();
 
 const playersOf = (ctx: AppContext, quizId: string) =>
-  ctx.db.select().from(quizPlayers).where(eq(quizPlayers.quizId, quizId)).orderBy(sql`rowid`).all();
+  ctx.db
+    .select()
+    .from(quizPlayers)
+    .where(eq(quizPlayers.quizId, quizId))
+    .orderBy(sql`rowid`)
+    .all();
 
 const toQuestion = (q: QuestionRow): QuizQuestion => ({
   text: q.text,
@@ -51,10 +70,16 @@ const toQuestion = (q: QuestionRow): QuizQuestion => ({
   multiplier: q.multiplier,
 });
 
-const endsAt = (quiz: QuizRow, q: QuestionRow) => (quiz.questionStartedAt ?? 0) + q.timeLimitS * 1000;
+const endsAt = (quiz: QuizRow, q: QuestionRow) =>
+  (quiz.questionStartedAt ?? 0) + q.timeLimitS * 1000;
 
 export function listQuizzes(ctx: AppContext, eventId: string): QuizSummary[] {
-  const rows = ctx.db.select().from(quizzes).where(eq(quizzes.eventId, eventId)).orderBy(asc(quizzes.createdAt)).all();
+  const rows = ctx.db
+    .select()
+    .from(quizzes)
+    .where(eq(quizzes.eventId, eventId))
+    .orderBy(asc(quizzes.createdAt))
+    .all();
   if (!rows.length) return [];
   const counts = new Map(
     ctx.db
@@ -70,14 +95,25 @@ export function listQuizzes(ctx: AppContext, eventId: string): QuizSummary[] {
       .all()
       .map((c) => [c.quizId, c.n]),
   );
-  return rows.map((r) => ({ id: r.id, title: r.title, state: r.state, questionCount: counts.get(r.id) ?? 0 }));
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    state: r.state,
+    questionCount: counts.get(r.id) ?? 0,
+  }));
 }
 
 export function quizDetail(ctx: AppContext, quizId: string): QuizDetail {
   const quiz = getQuiz(ctx, quizId);
   if (!quiz) throw new QuizError('Quiz not found', 404);
   const questions = questionsOf(ctx, quizId).map(toQuestion);
-  return { id: quiz.id, title: quiz.title, state: quiz.state, questionCount: questions.length, questions };
+  return {
+    id: quiz.id,
+    title: quiz.title,
+    state: quiz.state,
+    questionCount: questions.length,
+    questions,
+  };
 }
 
 const liveQuiz = (ctx: AppContext, eventId: string) =>
@@ -88,14 +124,24 @@ const liveQuiz = (ctx: AppContext, eventId: string) =>
     .get();
 
 /** The quiz the room should see: the one asked for, else the running one, else the one on the presenter screen. */
-export function publicQuizFor(ctx: AppContext, eventId: string, activeItem: ActiveItem, quizId?: string): QuizRow | undefined {
-  const id = quizId ?? (liveQuiz(ctx, eventId)?.id || (activeItem?.module === 'quiz' ? activeItem.id : undefined));
+export function publicQuizFor(
+  ctx: AppContext,
+  eventId: string,
+  activeItem: ActiveItem,
+  quizId?: string,
+): QuizRow | undefined {
+  const id =
+    quizId ??
+    (liveQuiz(ctx, eventId)?.id || (activeItem?.module === 'quiz' ? activeItem.id : undefined));
   const quiz = id ? getQuiz(ctx, id) : undefined;
   return quiz?.eventId === eventId ? settle(ctx, quiz) : undefined;
 }
 
 /** Index of the last question whose answers are revealed. */
-const settledUpTo = (quiz: QuizRow) => (quiz.state === 'reveal' || quiz.state === 'leaderboard' || quiz.state === 'finished' ? quiz.currentIndex : quiz.currentIndex - 1);
+const settledUpTo = (quiz: QuizRow) =>
+  quiz.state === 'reveal' || quiz.state === 'leaderboard' || quiz.state === 'finished'
+    ? quiz.currentIndex
+    : quiz.currentIndex - 1;
 
 // Answers to revealed questions never change and players only join, so standings are cached per (revealed index, player count).
 const standingsCache = new Map<string, { key: string; rows: Standing[] }>();
@@ -121,13 +167,22 @@ function ranked(ctx: AppContext, quizId: string, upTo: number): Standing[] {
   const rows = standings({
     players: players.map((p) => ({ id: p.deviceId, nickname: p.nickname })),
     questions: questions.map((q) => ({ id: q.id, limitMs: q.timeLimitS * 1000 })),
-    answers: answers.map((a) => ({ playerId: a.deviceId, questionId: a.questionId, points: a.points, elapsedMs: a.elapsedMs })),
+    answers: answers.map((a) => ({
+      playerId: a.deviceId,
+      questionId: a.questionId,
+      points: a.points,
+      elapsedMs: a.elapsedMs,
+    })),
   });
   standingsCache.set(`${quizId}:${upTo}`, { key, rows });
   return rows;
 }
 
-const toRank = (s: Standing): QuizRankRow => ({ rank: s.rank, nickname: s.nickname, score: s.score });
+const toRank = (s: Standing): QuizRankRow => ({
+  rank: s.rank,
+  nickname: s.nickname,
+  score: s.score,
+});
 
 export function publicView(ctx: AppContext, quiz: QuizRow): QuizPublic {
   const questions = questionsOf(ctx, quiz.id);
@@ -145,8 +200,18 @@ export function publicView(ctx: AppContext, quiz: QuizRow): QuizPublic {
   const q = questions[quiz.currentIndex];
   if (q && (quiz.state === 'question' || quiz.state === 'reveal' || quiz.state === 'leaderboard')) {
     const options = JSON.parse(q.options) as string[];
-    view.question = { text: q.text, options, timeLimitS: q.timeLimitS, multiplier: q.multiplier, endsAt: endsAt(quiz, q) };
-    const answers = ctx.db.select({ option: quizAnswers.option }).from(quizAnswers).where(eq(quizAnswers.questionId, q.id)).all();
+    view.question = {
+      text: q.text,
+      options,
+      timeLimitS: q.timeLimitS,
+      multiplier: q.multiplier,
+      endsAt: endsAt(quiz, q),
+    };
+    const answers = ctx.db
+      .select({ option: quizAnswers.option })
+      .from(quizAnswers)
+      .where(eq(quizAnswers.questionId, q.id))
+      .all();
     view.answered = answers.length;
     if (quiz.state !== 'question') {
       const counts = options.map(() => 0);
@@ -156,11 +221,14 @@ export function publicView(ctx: AppContext, quiz: QuizRow): QuizPublic {
   }
   if (quiz.state === 'leaderboard') {
     view.leaderboard = {
-      previous: ranked(ctx, quiz.id, quiz.currentIndex - 1).slice(0, TOP).map(toRank),
+      previous: ranked(ctx, quiz.id, quiz.currentIndex - 1)
+        .slice(0, TOP)
+        .map(toRank),
       current: ranked(ctx, quiz.id, quiz.currentIndex).slice(0, TOP).map(toRank),
     };
   }
-  if (quiz.state === 'finished') view.final = ranked(ctx, quiz.id, quiz.currentIndex).slice(0, 200).map(toRank);
+  if (quiz.state === 'finished')
+    view.final = ranked(ctx, quiz.id, quiz.currentIndex).slice(0, 200).map(toRank);
   return view;
 }
 
@@ -174,7 +242,10 @@ export function playerView(ctx: AppContext, quiz: QuizRow, deviceId: string): Qu
   const upTo = settledUpTo(quiz);
   const mine = ranked(ctx, quiz.id, upTo).find((s) => s.id === deviceId);
   let answer: QuizMe['answer'] = null;
-  const q = quiz.state === 'question' || quiz.state === 'reveal' || quiz.state === 'leaderboard' ? questionsOf(ctx, quiz.id)[quiz.currentIndex] : undefined;
+  const q =
+    quiz.state === 'question' || quiz.state === 'reveal' || quiz.state === 'leaderboard'
+      ? questionsOf(ctx, quiz.id)[quiz.currentIndex]
+      : undefined;
   if (q) {
     const a = ctx.db
       .select()
@@ -182,7 +253,12 @@ export function playerView(ctx: AppContext, quiz: QuizRow, deviceId: string): Qu
       .where(and(eq(quizAnswers.questionId, q.id), eq(quizAnswers.deviceId, deviceId)))
       .get();
     const revealed = upTo >= quiz.currentIndex;
-    if (a) answer = { option: a.option, points: revealed ? a.points : null, correct: revealed ? a.option === q.correctIndex : null };
+    if (a)
+      answer = {
+        option: a.option,
+        points: revealed ? a.points : null,
+        correct: revealed ? a.option === q.correctIndex : null,
+      };
   }
   return { nickname: player.nickname, score: mine?.score ?? 0, rank: mine?.rank ?? 0, answer };
 }
@@ -206,7 +282,8 @@ export function publish(ctx: AppContext, quizId: string, immediate = false): voi
   if (!pending.has(quizId)) pending.set(quizId, setTimeout(send, 400));
 }
 
-const publishList = (ctx: AppContext, eventId: string) => ctx.bus.toStaff(eventId, 'quiz:list', listQuizzes(ctx, eventId));
+const publishList = (ctx: AppContext, eventId: string) =>
+  ctx.bus.toStaff(eventId, 'quiz:list', listQuizzes(ctx, eventId));
 
 // ---------- the clock ----------
 
@@ -265,10 +342,15 @@ export function createQuiz(ctx: AppContext, eventId: string, title: string): Qui
   return { id: row.id, title: row.title, state: 'draft', questionCount: 0 };
 }
 
-export function saveQuiz(ctx: AppContext, quizId: string, input: { title: string; questions: QuizQuestion[] }): QuizDetail {
+export function saveQuiz(
+  ctx: AppContext,
+  quizId: string,
+  input: { title: string; questions: QuizQuestion[] },
+): QuizDetail {
   const quiz = getQuiz(ctx, quizId);
   if (!quiz) throw new QuizError('Quiz not found', 404);
-  if (quiz.state !== 'draft') throw new QuizError('This quiz has started. Reset it to edit the questions.', 409);
+  if (quiz.state !== 'draft')
+    throw new QuizError('This quiz has started. Reset it to edit the questions.', 409);
   ctx.db.transaction((tx) => {
     tx.update(quizzes).set({ title: input.title }).where(eq(quizzes.id, quizId)).run();
     tx.delete(quizQuestions).where(eq(quizQuestions.quizId, quizId)).run();
@@ -317,16 +399,26 @@ export function control(ctx: AppContext, quizId: string, action: QuizAction): Qu
       if (!questions.length) throw new QuizError('Add at least one question first.');
       const other = liveQuiz(ctx, quiz.eventId);
       if (other) throw new QuizError(`“${other.title}” is still running. Finish it first.`, 409);
-      const next = transition(ctx, quiz, { state: 'lobby', currentIndex: -1, questionStartedAt: null });
+      const next = transition(ctx, quiz, {
+        state: 'lobby',
+        currentIndex: -1,
+        questionStartedAt: null,
+      });
       setActiveItem(ctx, quiz.eventId, { module: 'quiz', id: quiz.id });
       return next;
     }
     case 'next': {
-      if (quiz.state !== 'lobby' && quiz.state !== 'reveal' && quiz.state !== 'leaderboard') throw notNow();
+      if (quiz.state !== 'lobby' && quiz.state !== 'reveal' && quiz.state !== 'leaderboard')
+        throw notNow();
       const index = quiz.currentIndex + 1;
       const q = questions[index];
-      if (!q) throw new QuizError('That was the last question. Finish the quiz to show the podium.', 409);
-      const next = transition(ctx, quiz, { state: 'question', currentIndex: index, questionStartedAt: ctx.now() });
+      if (!q)
+        throw new QuizError('That was the last question. Finish the quiz to show the podium.', 409);
+      const next = transition(ctx, quiz, {
+        state: 'question',
+        currentIndex: index,
+        questionStartedAt: ctx.now(),
+      });
       scheduleTimeUp(ctx, next, q);
       return next;
     }
@@ -347,7 +439,8 @@ export function control(ctx: AppContext, quizId: string, action: QuizAction): Qu
         const ids = questions.map((q) => q.id);
         if (ids.length) tx.delete(quizAnswers).where(inArray(quizAnswers.questionId, ids)).run();
       });
-      for (const k of standingsCache.keys()) if (k.startsWith(`${quizId}:`)) standingsCache.delete(k);
+      for (const k of standingsCache.keys())
+        if (k.startsWith(`${quizId}:`)) standingsCache.delete(k);
       return transition(ctx, quiz, { state: 'draft', currentIndex: -1, questionStartedAt: null });
     }
   }
@@ -355,7 +448,12 @@ export function control(ctx: AppContext, quizId: string, action: QuizAction): Qu
 
 // ---------- players ----------
 
-export function join(ctx: AppContext, quizId: string, deviceId: string, rawNickname: string): QuizMe {
+export function join(
+  ctx: AppContext,
+  quizId: string,
+  deviceId: string,
+  rawNickname: string,
+): QuizMe {
   const quiz = getQuiz(ctx, quizId);
   if (!quiz || !LIVE.includes(quiz.state)) throw new QuizError('This quiz is not open to join.');
   const existing = playerView(ctx, quiz, deviceId);
@@ -366,17 +464,25 @@ export function join(ctx: AppContext, quizId: string, deviceId: string, rawNickn
   const players = playersOf(ctx, quizId);
   if (players.length >= MAX_PLAYERS) throw new QuizError('This quiz is full.');
   const key = nicknameKey(nickname);
-  if (players.some((p) => nicknameKey(p.nickname) === key)) throw new QuizError(`Someone already took “${nickname}”. Try another nickname.`, 409);
+  if (players.some((p) => nicknameKey(p.nickname) === key))
+    throw new QuizError(`Someone already took “${nickname}”. Try another nickname.`, 409);
   ctx.db.insert(quizPlayers).values({ quizId, deviceId, nickname }).run();
   publish(ctx, quizId);
   return playerView(ctx, quiz, deviceId)!;
 }
 
-export function answer(ctx: AppContext, quizId: string, deviceId: string, index: number, option: number): void {
+export function answer(
+  ctx: AppContext,
+  quizId: string,
+  deviceId: string,
+  index: number,
+  option: number,
+): void {
   const found = getQuiz(ctx, quizId);
   if (!found) throw new QuizError('Quiz not found', 404);
   const quiz = settle(ctx, found);
-  if (quiz.state !== 'question' || quiz.currentIndex !== index) throw new QuizError('Time is up for this question.', 409);
+  if (quiz.state !== 'question' || quiz.currentIndex !== index)
+    throw new QuizError('Time is up for this question.', 409);
   const player = ctx.db
     .select({ deviceId: quizPlayers.deviceId })
     .from(quizPlayers)
@@ -385,14 +491,26 @@ export function answer(ctx: AppContext, quizId: string, deviceId: string, index:
   if (!player) throw new QuizError('Join the quiz first.');
   const q = questionsOf(ctx, quizId)[index]!;
   const options = JSON.parse(q.options) as string[];
-  if (!Number.isInteger(option) || option < 0 || option >= options.length) throw new QuizError('Pick one of the options.');
+  if (!Number.isInteger(option) || option < 0 || option >= options.length)
+    throw new QuizError('Pick one of the options.');
   const now = ctx.now();
   const startedAt = quiz.questionStartedAt ?? now;
   const limitMs = q.timeLimitS * 1000;
-  if (!acceptsAnswer(startedAt, limitMs, now)) throw new QuizError('Time is up for this question.', 409);
+  if (!acceptsAnswer(startedAt, limitMs, now))
+    throw new QuizError('Time is up for this question.', 409);
   const elapsedMs = now - startedAt;
-  const points = answerPoints({ correct: option === q.correctIndex, elapsedMs, limitMs, multiplier: q.multiplier });
-  const res = ctx.db.insert(quizAnswers).values({ questionId: q.id, deviceId, option, answeredAt: now, elapsedMs, points }).onConflictDoNothing().run();
+  const points = answerPoints({
+    correct: option === q.correctIndex,
+    elapsedMs,
+    limitMs,
+    multiplier: q.multiplier,
+  });
+  const res = ctx.db
+    .insert(quizAnswers)
+    .values({ questionId: q.id, deviceId, option, answeredAt: now, elapsedMs, points })
+    .onConflictDoNothing()
+    .run();
   if (!res.changes) throw new QuizError('Your answer is already locked in.', 409);
   publish(ctx, quizId);
+  noteActivity(ctx, quiz.eventId, 'quiz');
 }

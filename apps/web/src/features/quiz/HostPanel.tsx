@@ -1,10 +1,20 @@
 import type { QuizAction, QuizDetail, QuizPublic, QuizState } from '@meetdo/shared';
-import { Flag, ListOrdered, MonitorUp, Play, RotateCcw, SkipForward, Square, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import {
+  Flag,
+  ListOrdered,
+  MonitorUp,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import { ConfirmButton } from '../../components/ConfirmButton';
 import { ErrorText } from '../../components/ErrorText';
 import { InkBars } from '../../components/InkBars';
 import { api } from '../../lib/api';
 import { useAction } from '../../lib/useAction';
+import { useRefocus } from '../../lib/useRefocus';
 import type { StaffSession } from '../../modules/types';
 import { Countdown, OptionTile } from './parts';
 
@@ -18,39 +28,38 @@ export const stateLabel: Record<QuizState, string> = {
 };
 
 export function QuizStamp({ state }: { state: QuizState }) {
-  const cls = state === 'question' ? 'line-live bg-pink text-on-ink' : state === 'draft' ? 'line-pending' : state === 'finished' ? 'line-live bg-ink text-paper' : 'line-live';
-  return <span className={`inline-flex items-center px-2 py-0.5 text-sm font-extrabold tracking-wide uppercase ${cls}`}>{stateLabel[state]}</span>;
-}
-
-/** A button that asks for a second press within five seconds before doing something hard to undo. */
-function ConfirmButton({ label, confirm, icon, busy, onConfirm }: { label: string; confirm: string; icon: ReactNode; busy: boolean; onConfirm(): void }) {
-  const [armed, setArmed] = useState(false);
+  const cls =
+    state === 'question'
+      ? 'line-live bg-pink text-on-ink'
+      : state === 'draft'
+        ? 'line-pending'
+        : state === 'finished'
+          ? 'line-live bg-ink text-paper'
+          : 'line-live';
   return (
-    <button
-      type="button"
-      className={`btn btn-sm ${armed ? 'btn-yellow' : ''}`}
-      disabled={busy}
-      onClick={() => {
-        if (!armed) {
-          setArmed(true);
-          setTimeout(() => setArmed(false), 5000);
-          return;
-        }
-        setArmed(false);
-        onConfirm();
-      }}
+    <span
+      className={`inline-flex items-center px-2 py-0.5 text-sm font-extrabold tracking-wide uppercase ${cls}`}
     >
-      {icon}
-      {armed ? confirm : label}
-    </button>
+      {stateLabel[state]}
+    </span>
   );
 }
 
 /** What the room sees right now, with the correct answer marked for the host. */
-function NowShowing({ detail, live, offset }: { detail: QuizDetail; live: QuizPublic; offset: number }) {
+function NowShowing({
+  detail,
+  live,
+  offset,
+}: {
+  detail: QuizDetail;
+  live: QuizPublic;
+  offset: number;
+}) {
   const q = detail.questions[live.index];
   const next = detail.questions[live.index + 1];
-  const rows = (live.state === 'finished' ? (live.final ?? []) : (live.leaderboard?.current ?? [])).map((r) => ({ id: r.nickname, name: r.nickname, count: r.score }));
+  const rows = (
+    live.state === 'finished' ? (live.final ?? []) : (live.leaderboard?.current ?? [])
+  ).map((r) => ({ id: r.nickname, name: r.nickname, count: r.score }));
 
   return (
     <div className="flex flex-col gap-5">
@@ -83,12 +92,22 @@ function NowShowing({ detail, live, offset }: { detail: QuizDetail; live: QuizPu
             ))}
           </ul>
         ) : (
-          <p className="line-pending px-4 py-6 text-center text-ink-2">Waiting for players to join from their phones.</p>
+          <p className="line-pending px-4 py-6 text-center text-ink-2">
+            Waiting for players to join from their phones.
+          </p>
         ))}
 
       {q && live.question && (live.state === 'question' || live.state === 'reveal') && (
         <div className="flex flex-col gap-3">
-          {live.state === 'question' && <Countdown key={live.question.endsAt} endsAt={live.question.endsAt} limitS={q.timeLimitS} offset={offset} size="panel" />}
+          {live.state === 'question' && (
+            <Countdown
+              key={live.question.endsAt}
+              endsAt={live.question.endsAt}
+              limitS={q.timeLimitS}
+              offset={offset}
+              size="panel"
+            />
+          )}
           <p className="text-xl font-bold">{q.text}</p>
           <ol className="grid gap-2 sm:grid-cols-2">
             {q.options.map((o, i) => (
@@ -106,7 +125,9 @@ function NowShowing({ detail, live, offset }: { detail: QuizDetail; live: QuizPu
         </div>
       )}
 
-      {(live.state === 'leaderboard' || live.state === 'finished') && <InkBars rows={rows} showRank emptyText="No one played." />}
+      {(live.state === 'leaderboard' || live.state === 'finished') && (
+        <InkBars rows={rows} showRank emptyText="No one played." />
+      )}
 
       {next && live.state !== 'finished' && (
         <p className="text-sm text-ink-2">
@@ -117,19 +138,46 @@ function NowShowing({ detail, live, offset }: { detail: QuizDetail; live: QuizPu
   );
 }
 
-export function HostPanel({ session, detail, live, offset }: { session: StaffSession; detail: QuizDetail; live: QuizPublic; offset: number }) {
+export function HostPanel({
+  session,
+  detail,
+  live,
+  offset,
+}: {
+  session: StaffSession;
+  detail: QuizDetail;
+  live: QuizPublic;
+  offset: number;
+}) {
   const a = useAction();
-  const act = (action: QuizAction) => a.run(() => api(`/api/quizzes/${detail.id}/control`, { body: { action }, token: session.token }));
+  // Every step swaps the host buttons, so focus moves to the new first one (or the controls box when none are left).
+  const { ref: focusRef, arm: armFocus } = useRefocus<HTMLElement>(`${live.state}:${live.index}`);
+  const act = (action: QuizAction) => {
+    armFocus();
+    return a.run(() =>
+      api(`/api/quizzes/${detail.id}/control`, { body: { action }, token: session.token }),
+    );
+  };
   const last = live.index + 1 >= live.questionCount;
   const s = live.state;
   const nextButton = (primary: boolean) =>
     last ? (
-      <button type="button" className={`btn ${primary ? 'btn-pink' : ''}`} disabled={a.busy} onClick={() => act('finish')}>
+      <button
+        type="button"
+        className={`btn ${primary ? 'btn-pink' : ''}`}
+        aria-disabled={a.busy}
+        onClick={() => act('finish')}
+      >
         <Flag size={18} aria-hidden />
         Finish and show podium
       </button>
     ) : (
-      <button type="button" className={`btn ${primary ? 'btn-pink' : ''}`} disabled={a.busy} onClick={() => act('next')}>
+      <button
+        type="button"
+        className={`btn ${primary ? 'btn-pink' : ''}`}
+        aria-disabled={a.busy}
+        onClick={() => act('next')}
+      >
         <SkipForward size={18} aria-hidden />
         Next question
       </button>
@@ -141,26 +189,46 @@ export function HostPanel({ session, detail, live, offset }: { session: StaffSes
         <NowShowing detail={detail} live={live} offset={offset} />
       </section>
       <aside className="flex min-w-0 flex-col gap-4">
-        <section className="ticket p-4" aria-labelledby="quiz-controls">
+        <section
+          className="ticket p-4"
+          aria-labelledby="quiz-controls"
+          ref={focusRef}
+          tabIndex={-1}
+        >
           <h3 id="quiz-controls" className="mb-3 text-lg font-bold">
             Host controls
           </h3>
           <div className="flex flex-wrap gap-2">
             {s === 'lobby' && (
-              <button type="button" className="btn btn-pink" disabled={a.busy} onClick={() => act('next')}>
+              <button
+                type="button"
+                className="btn btn-pink"
+                aria-disabled={a.busy}
+                onClick={() => act('next')}
+              >
                 <Play size={18} aria-hidden />
                 Start first question
               </button>
             )}
             {s === 'question' && (
-              <button type="button" className="btn btn-pink" disabled={a.busy} onClick={() => act('end')}>
+              <button
+                type="button"
+                className="btn btn-pink"
+                aria-disabled={a.busy}
+                onClick={() => act('end')}
+              >
                 <Square size={16} aria-hidden />
                 End question now
               </button>
             )}
             {s === 'reveal' && (
               <>
-                <button type="button" className="btn btn-pink" disabled={a.busy} onClick={() => act('leaderboard')}>
+                <button
+                  type="button"
+                  className="btn btn-pink"
+                  aria-disabled={a.busy}
+                  onClick={() => act('leaderboard')}
+                >
                   <ListOrdered size={18} aria-hidden />
                   Show leaderboard
                 </button>
@@ -187,13 +255,29 @@ export function HostPanel({ session, detail, live, offset }: { session: StaffSes
           <button
             type="button"
             className="btn btn-sm"
-            disabled={a.busy}
-            onClick={() => a.run(() => api(`/api/events/${session.eventId}/active`, { method: 'PUT', body: { module: 'quiz', id: detail.id }, token: session.token }))}
+            aria-disabled={a.busy}
+            onClick={() =>
+              a.run(() =>
+                api(`/api/events/${session.eventId}/active`, {
+                  method: 'PUT',
+                  body: { module: 'quiz', id: detail.id },
+                  token: session.token,
+                }),
+              )
+            }
           >
             <MonitorUp size={16} aria-hidden />
             Show on presenter screen
           </button>
-          {s !== 'finished' && <ConfirmButton label="Finish now" confirm="Press again to finish" icon={<Flag size={16} aria-hidden />} busy={a.busy} onConfirm={() => act('finish')} />}
+          {s !== 'finished' && (
+            <ConfirmButton
+              label="Finish now"
+              confirm="Press again to finish"
+              icon={<Flag size={16} aria-hidden />}
+              busy={a.busy}
+              onConfirm={() => act('finish')}
+            />
+          )}
           <ConfirmButton
             label={s === 'finished' ? 'Run again' : 'Back to editing'}
             confirm="Press again: clears players and scores"
@@ -217,7 +301,9 @@ function DeleteButton({ session, quizId }: { session: StaffSession; quizId: stri
         confirm="Press again to delete"
         icon={<Trash2 size={16} aria-hidden />}
         busy={a.busy}
-        onConfirm={() => a.run(() => api(`/api/quizzes/${quizId}`, { method: 'DELETE', token: session.token }))}
+        onConfirm={() =>
+          a.run(() => api(`/api/quizzes/${quizId}`, { method: 'DELETE', token: session.token }))
+        }
       />
       <ErrorText>{a.error}</ErrorText>
     </>

@@ -15,7 +15,15 @@ import { RoundControls, StateStamp } from './RoundControls';
 import { SubmissionLog } from './SubmissionLog';
 import { RoundTools } from './Tools';
 
-function NewRound({ session, onCreated, onCancel }: { session: StaffSession; onCreated(id: string): void; onCancel?: () => void }) {
+function NewRound({
+  session,
+  onCreated,
+  onCancel,
+}: {
+  session: StaffSession;
+  onCreated(id: string): void;
+  onCancel?: () => void;
+}) {
   const a = useAction();
   const [category, setCategory] = useState('');
   const [nominees, setNominees] = useState('');
@@ -25,7 +33,10 @@ function NewRound({ session, onCreated, onCancel }: { session: StaffSession; onC
       onSubmit={(e) => {
         e.preventDefault();
         void a.run(async () => {
-          const r = await api<RoundSummary>(`/api/events/${session.eventId}/rounds`, { body: { category: category.trim(), nominees }, token: session.token });
+          const r = await api<RoundSummary>(`/api/events/${session.eventId}/rounds`, {
+            body: { category: category.trim(), nominees },
+            token: session.token,
+          });
           onCreated(r.id);
         });
       }}
@@ -56,13 +67,20 @@ function NewRound({ session, onCreated, onCancel }: { session: StaffSession; onC
           value={nominees}
           onChange={(e) => setNominees(e.target.value)}
           placeholder={'Byron Lazine\nEric Simon = The Broke Agent'}
+          aria-describedby="nr-nominees-hint"
         />
-        <p className="mt-1 text-sm text-ink-2">
-          One per line, with other names after “=”. Leave it empty to let the chat decide: new names are added as they come in.
+        <p id="nr-nominees-hint" className="mt-1 text-sm text-ink-2">
+          One per line, with other names after “=”. Leave it empty to let the chat decide: new names
+          are added as they come in.
         </p>
       </div>
       <div className="flex gap-2">
-        <button type="submit" className="btn btn-pink" disabled={a.busy || !category.trim()}>
+        <button
+          type="submit"
+          className="btn btn-pink"
+          disabled={!category.trim()}
+          aria-disabled={a.busy}
+        >
           {a.busy ? 'Creating…' : 'Create round'}
         </button>
         {onCancel && (
@@ -96,21 +114,34 @@ function Tally({ stats }: { stats: RoundStats }) {
       </dl>
       {stats.weakIdentity && (
         <p className="line-pending px-3 py-2 text-sm">
-          Some people are told apart by display name only, so two people with the same name count once. Use a chat source that sends
-          user IDs or emails when results matter.
+          Some people are told apart by display name only, so two people with the same name count
+          once. Use a chat source that sends user IDs or emails when results matter.
         </p>
       )}
     </div>
   );
 }
 
-function RoundView({ session, round, code, onDeleted }: { session: StaffSession; round: RoundSummary; code: string; onDeleted(): void }) {
+function RoundView({
+  session,
+  round,
+  code,
+  onDeleted,
+}: {
+  session: StaffSession;
+  round: RoundSummary;
+  code: string;
+  onDeleted(): void;
+}) {
   const { snap, error } = useRoundSnapshot(session, round.id);
   const log = useSubmissionLog(session, round.id, snap);
   const [editing, setEditing] = useState<string | null>(null);
   const locked = round.state === 'locked';
   const nominees = useMemo(() => snap?.leaderboard ?? [], [snap]);
-  const rows = useMemo(() => nominees.map((r) => ({ id: r.nomineeId, name: r.name, count: r.count })), [nominees]);
+  const rows = useMemo(
+    () => nominees.map((r) => ({ id: r.nomineeId, name: r.name, count: r.count })),
+    [nominees],
+  );
 
   return (
     <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
@@ -128,7 +159,11 @@ function RoundView({ session, round, code, onDeleted }: { session: StaffSession;
             <InkBars
               rows={rows}
               showRank
-              emptyText={round.state === 'open' ? 'Waiting for the first nomination from chat.' : 'No nominees yet. Open the window or add nominees.'}
+              emptyText={
+                round.state === 'open'
+                  ? 'Waiting for the first nomination from chat.'
+                  : 'No nominees yet. Open the window or add nominees.'
+              }
               actions={
                 locked
                   ? undefined
@@ -147,7 +182,13 @@ function RoundView({ session, round, code, onDeleted }: { session: StaffSession;
               below={(row) => {
                 const n = nominees.find((x) => x.nomineeId === row.id);
                 return editing === row.id && n ? (
-                  <NomineeEditor row={n} nominees={nominees} roundId={round.id} session={session} onDone={() => setEditing(null)} />
+                  <NomineeEditor
+                    row={n}
+                    nominees={nominees}
+                    roundId={round.id}
+                    session={session}
+                    onDone={() => setEditing(null)}
+                  />
                 ) : null;
               }}
             />
@@ -161,7 +202,9 @@ function RoundView({ session, round, code, onDeleted }: { session: StaffSession;
       </section>
       <aside className="flex min-w-0 flex-col gap-6">
         <RoundControls session={session} round={round} />
-        {snap && <ReviewQueue items={snap.review} nominees={nominees} session={session} locked={locked} />}
+        {snap && (
+          <ReviewQueue items={snap.review} nominees={nominees} session={session} locked={locked} />
+        )}
         <RoundTools session={session} round={round} code={code} onDeleted={onDeleted} />
       </aside>
     </div>
@@ -175,7 +218,9 @@ function NominationsTab({ session }: { session: StaffSession }) {
 
   // Follow the open round by default; otherwise the newest.
   const selected =
-    picked && rounds.some((r) => r.id === picked) ? picked : (rounds.find((r) => r.state === 'open')?.id ?? rounds[rounds.length - 1]?.id ?? null);
+    picked && rounds.some((r) => r.id === picked)
+      ? picked
+      : (rounds.find((r) => r.state === 'open')?.id ?? rounds[rounds.length - 1]?.id ?? null);
   const round = rounds.find((r) => r.id === selected) ?? null;
 
   return (
@@ -198,7 +243,12 @@ function NominationsTab({ session }: { session: StaffSession }) {
               <span>{r.category || 'Untitled round'}</span>
             </button>
           ))}
-          <button type="button" className="btn btn-sm" onClick={() => setCreating(true)} aria-pressed={creating}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setCreating(true)}
+            aria-pressed={creating}
+          >
             <Plus size={16} aria-hidden />
             New round
           </button>
@@ -214,10 +264,22 @@ function NominationsTab({ session }: { session: StaffSession }) {
           onCancel={rounds.length ? () => setCreating(false) : undefined}
         />
       ) : round ? (
-        <RoundView key={round.id} session={session} round={round} code={session.hello.event.code} onDeleted={() => setSelected(null)} />
+        <RoundView
+          key={round.id}
+          session={session}
+          round={round}
+          code={session.hello.event.code}
+          onDeleted={() => setSelected(null)}
+        />
       ) : null}
     </div>
   );
 }
 
-export const nominationsAdminTab: AdminTab = { id: 'nominations', label: 'Nominations', icon: Trophy, order: 10, Component: NominationsTab };
+export const nominationsAdminTab: AdminTab = {
+  id: 'nominations',
+  label: 'Nominations',
+  icon: Trophy,
+  order: 10,
+  Component: NominationsTab,
+};

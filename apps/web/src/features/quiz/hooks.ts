@@ -8,7 +8,14 @@ import type { AudienceSession, StaffSession } from '../../modules/types';
 export const LETTERS = 'ABCDEF';
 
 /** Option inks in order; the letter carries the meaning too, so colour is never the only cue. */
-export const INKS = ['bg-pink text-on-ink', 'bg-blue text-on-ink', 'bg-yellow text-on-ink', 'bg-ink text-paper', 'bg-pink text-on-ink', 'bg-blue text-on-ink'];
+export const INKS = [
+  'bg-pink text-on-ink',
+  'bg-blue text-on-ink',
+  'bg-yellow text-on-ink',
+  'bg-ink text-paper',
+  'bg-pink text-on-ink',
+  'bg-blue text-on-ink',
+];
 
 const phase = (q: QuizPublic | null) => (q ? `${q.id}:${q.state}:${q.index}` : '');
 
@@ -33,9 +40,11 @@ export function useQuiz(session: AudienceSession, quizId: string | null = null) 
   });
 
   const resync = useCallback(() => {
-    socket?.timeout(8000).emit('quiz:sync', { quizId: quizId ?? undefined }, (err: Error | null, s?: QuizSync) => {
-      if (!err && s) setLive({ ...s, offset: offsetOf(s.quiz) });
-    });
+    socket
+      ?.timeout(8000)
+      .emit('quiz:sync', { quizId: quizId ?? undefined }, (err: Error | null, s?: QuizSync) => {
+        if (!err && s) setLive({ ...s, offset: offsetOf(s.quiz) });
+      });
   }, [socket, quizId]);
 
   // A fresh hello means a reconnect or a new active item: ask for the true state again.
@@ -44,7 +53,17 @@ export function useQuiz(session: AudienceSession, quizId: string | null = null) 
   useSocketEvent<QuizPublic>(socket, 'quiz:state', (q) => {
     if (quizId && q.id !== quizId) return;
     const moved = phase(q) !== phase(live.quiz);
-    setLive((s) => ({ quiz: q, me: s.quiz?.id === q.id ? s.me : null, offset: offsetOf(q) }));
+    // A new question starts with no answer, so the last one's "locked in" never carries over.
+    setLive((s) => ({
+      quiz: q,
+      me:
+        s.quiz?.id !== q.id
+          ? null
+          : s.me && s.quiz.index !== q.index
+            ? { ...s.me, answer: null }
+            : s.me,
+      offset: offsetOf(q),
+    }));
     // Scores, ranks and own results change only between phases; players fetch theirs then.
     if (moved && live.me) resync();
   });
@@ -73,7 +92,8 @@ export function useTimeLeft(endsAt: number | undefined, offset: number) {
 
 /** Quizzes for the staff dashboard, live. */
 export function useQuizzes(session: StaffSession) {
-  const initial = (session.hello.modules.quiz as { quizzes?: QuizSummary[] } | undefined)?.quizzes ?? [];
+  const initial =
+    (session.hello.modules.quiz as { quizzes?: QuizSummary[] } | undefined)?.quizzes ?? [];
   const [quizzes, setQuizzes] = useKeyedState<QuizSummary[]>(initial, session.hello);
   useSocketEvent<QuizSummary[]>(session.live.socket, 'quiz:list', setQuizzes);
   return quizzes;
@@ -81,11 +101,15 @@ export function useQuizzes(session: StaffSession) {
 
 /** One quiz for the host: the full detail (correct answers included) and the live room state. */
 export function useQuizHost(session: StaffSession, quizId: string) {
-  const [data, setData] = useState<{ detail: QuizDetail; live: QuizPublic; offset: number } | null>(null);
+  const [data, setData] = useState<{ detail: QuizDetail; live: QuizPublic; offset: number } | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    api<{ detail: QuizDetail; live: QuizPublic }>(`/api/quizzes/${quizId}`, { token: session.token })
+    api<{ detail: QuizDetail; live: QuizPublic }>(`/api/quizzes/${quizId}`, {
+      token: session.token,
+    })
       .then((d) => {
         setData({ ...d, offset: offsetOf(d.live) });
         setError(null);
@@ -99,7 +123,9 @@ export function useQuizHost(session: StaffSession, quizId: string) {
 
   useSocketEvent<QuizPublic>(session.live.socket, 'quiz:state', (q) => {
     if (q.id !== quizId) return;
-    setData((d) => (d ? { detail: { ...d.detail, state: q.state }, live: q, offset: offsetOf(q) } : d));
+    setData((d) =>
+      d ? { detail: { ...d.detail, state: q.state }, live: q, offset: offsetOf(q) } : d,
+    );
   });
 
   const setDetail = (detail: QuizDetail) => setData((d) => (d ? { ...d, detail } : d));

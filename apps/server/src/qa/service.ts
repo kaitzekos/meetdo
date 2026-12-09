@@ -6,6 +6,7 @@ import { getEvent, readActiveItem, readSettings, setActiveItem } from '../events
 import type { RawMessage } from '../ingest/service';
 import { newId } from '../lib/crypto';
 import { openRoundFor } from '../nominations/service';
+import { noteActivity } from '../realtime/activity';
 
 export const QUESTION_MAX = 500;
 const NAME_MAX = 80;
@@ -26,7 +27,8 @@ export const isPublic = (q: Question) => q.status === 'live' || q.status === 'an
 
 // ---------- reads ----------
 
-const getQuestion = (ctx: AppContext, id: string) => ctx.db.select().from(questions).where(eq(questions.id, id)).get();
+const getQuestion = (ctx: AppContext, id: string) =>
+  ctx.db.select().from(questions).where(eq(questions.id, id)).get();
 
 export function questionOrThrow(ctx: AppContext, id: string) {
   const q = getQuestion(ctx, id);
@@ -36,7 +38,12 @@ export function questionOrThrow(ctx: AppContext, id: string) {
 
 /** Every question of the event, oldest first, with its vote count and host reply. */
 export function listQuestions(ctx: AppContext, eventId: string): Question[] {
-  const rows = ctx.db.select().from(questions).where(eq(questions.eventId, eventId)).orderBy(asc(questions.createdAt)).all();
+  const rows = ctx.db
+    .select()
+    .from(questions)
+    .where(eq(questions.eventId, eventId))
+    .orderBy(asc(questions.createdAt))
+    .all();
   if (!rows.length) return [];
   const votes = new Map(
     ctx.db
@@ -125,11 +132,16 @@ export function createQuestion(
   };
   ctx.db.insert(questions).values(row).run();
   publish(ctx, eventId, true);
+  noteActivity(ctx, eventId, 'qa');
   return { ...row, votes: 0, reply: null };
 }
 
 /** Approve (live), mark answered, dismiss (hidden) or send back to the queue. Only public questions stay starred. */
-export function setQuestionStatus(ctx: AppContext, questionId: string, status: QuestionStatus): void {
+export function setQuestionStatus(
+  ctx: AppContext,
+  questionId: string,
+  status: QuestionStatus,
+): void {
   const q = questionOrThrow(ctx, questionId);
   const keepPin = status === 'live' || status === 'answered';
   ctx.db
@@ -143,10 +155,15 @@ export function setQuestionStatus(ctx: AppContext, questionId: string, status: Q
 /** Stars one question per event and puts it on the presenter screen; unstarring takes it off. */
 export function starQuestion(ctx: AppContext, questionId: string, starred: boolean): void {
   const q = questionOrThrow(ctx, questionId);
-  if (starred && q.status !== 'live' && q.status !== 'answered') throw new QaError('Approve the question before you star it.', 409);
+  if (starred && q.status !== 'live' && q.status !== 'answered')
+    throw new QaError('Approve the question before you star it.', 409);
   ctx.db.transaction((tx) => {
-    tx.update(questions).set({ pinned: false }).where(and(eq(questions.eventId, q.eventId), eq(questions.pinned, true))).run();
-    if (starred) tx.update(questions).set({ pinned: true }).where(eq(questions.id, questionId)).run();
+    tx.update(questions)
+      .set({ pinned: false })
+      .where(and(eq(questions.eventId, q.eventId), eq(questions.pinned, true)))
+      .run();
+    if (starred)
+      tx.update(questions).set({ pinned: true }).where(eq(questions.id, questionId)).run();
   });
   const event = getEvent(ctx, q.eventId)!;
   const active = readActiveItem(event);
@@ -161,23 +178,38 @@ export function setReply(ctx: AppContext, questionId: string, text: string): voi
   const body = text.trim();
   ctx.db.transaction((tx) => {
     tx.delete(replies).where(eq(replies.questionId, questionId)).run();
-    if (body) tx.insert(replies).values({ id: newId(), questionId, text: body, createdAt: ctx.now() }).run();
+    if (body)
+      tx.insert(replies)
+        .values({ id: newId(), questionId, text: body, createdAt: ctx.now() })
+        .run();
   });
   publish(ctx, q.eventId, true);
 }
 
 /** One vote per device: a second tap takes it back. Only live questions take votes. */
-export function toggleVote(ctx: AppContext, eventId: string, questionId: string, deviceId: string): { voted: boolean; votes: number } {
+export function toggleVote(
+  ctx: AppContext,
+  eventId: string,
+  questionId: string,
+  deviceId: string,
+): { voted: boolean; votes: number } {
   const q = getQuestion(ctx, questionId);
   if (!q || q.eventId !== eventId) throw new QaError('Question not found', 404);
   if (q.status !== 'live') throw new QaError('This question is no longer taking votes.', 409);
-  const added = ctx.db.insert(questionVotes).values({ questionId, deviceId }).onConflictDoNothing().run().changes === 1;
+  const added =
+    ctx.db.insert(questionVotes).values({ questionId, deviceId }).onConflictDoNothing().run()
+      .changes === 1;
   if (!added)
     ctx.db
       .delete(questionVotes)
       .where(and(eq(questionVotes.questionId, questionId), eq(questionVotes.deviceId, deviceId)))
       .run();
-  const votes = ctx.db.select({ n: count() }).from(questionVotes).where(eq(questionVotes.questionId, questionId)).get()?.n ?? 0;
+  const votes =
+    ctx.db
+      .select({ n: count() })
+      .from(questionVotes)
+      .where(eq(questionVotes.questionId, questionId))
+      .get()?.n ?? 0;
   publish(ctx, eventId);
   return { voted: added, votes };
 }
@@ -199,6 +231,11 @@ export function questionFromChat(ctx: AppContext, event: EventRow, msg: RawMessa
   else if (text.endsWith('?') && !openRoundFor(ctx, event.id)) body = text;
   else return false;
   if (!/[\p{L}\p{N}]/u.test(body)) return false;
-  createQuestion(ctx, event.id, { text: body, authorName: msg.senderName, deviceId: msg.senderKey, source: msg.connector });
+  createQuestion(ctx, event.id, {
+    text: body,
+    authorName: msg.senderName,
+    deviceId: msg.senderKey,
+    source: msg.connector,
+  });
   return true;
 }

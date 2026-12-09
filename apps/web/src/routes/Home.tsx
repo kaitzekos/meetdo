@@ -9,6 +9,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { api } from '../lib/api';
 import { forgetEvent, saveEvent, savedEvents, type SavedEvent } from '../lib/myEvents';
 import { useAction } from '../lib/useAction';
+import { useTitle } from '../lib/useTitle';
 
 function JoinForm() {
   const navigate = useNavigate();
@@ -28,9 +29,11 @@ function JoinForm() {
         });
       }}
     >
-      <label htmlFor="code" className="display text-center text-[clamp(3rem,11vw,6rem)]">
-        <Riso>Got a code?</Riso>
-      </label>
+      <h1 className="display text-center text-[clamp(3rem,11vw,6rem)]">
+        <label htmlFor="code">
+          <Riso>Got a code?</Riso>
+        </label>
+      </h1>
       <div className="relative w-full">
         <span aria-hidden className="halftone absolute inset-0 translate-x-3 translate-y-3" />
         <input
@@ -52,7 +55,11 @@ function JoinForm() {
       <p id="code-help" className="text-center text-ink-2">
         The 6-digit code is on the presenter’s screen.
       </p>
-      <button type="submit" className="btn btn-pink min-h-14 w-full max-w-xs text-xl" disabled={a.busy}>
+      <button
+        type="submit"
+        className="btn btn-pink min-h-14 w-full max-w-xs text-xl"
+        disabled={a.busy}
+      >
         {a.busy ? 'Finding it…' : 'Join'}
         <ArrowRight size={22} strokeWidth={2.5} aria-hidden />
       </button>
@@ -92,7 +99,9 @@ function HostTicket() {
           <span id="host-title" className="display block text-3xl" style={{ fontStretch: '100%' }}>
             Host an event
           </span>
-          <span className="block text-ink-2">Live nominations, Q&amp;A, polls and quizzes. Free, no account needed.</span>
+          <span className="block text-ink-2">
+            Live nominations, Q&amp;A, polls and quizzes. Free, no account needed.
+          </span>
         </span>
         <Ticket size={32} strokeWidth={2} aria-hidden className="shrink-0" />
       </button>
@@ -103,8 +112,18 @@ function HostTicket() {
           onSubmit={(e) => {
             e.preventDefault();
             void a.run(async () => {
-              const ev = await api<CreatedEvent>('/api/events', { body: { title: title.trim(), password: password || undefined } });
-              saveEvent({ id: ev.id, code: ev.code, title: ev.title, role: 'admin', token: ev.adminToken, operatorToken: ev.operatorToken, createdAt: ev.createdAt });
+              const ev = await api<CreatedEvent>('/api/events', {
+                body: { title: title.trim(), password: password || undefined },
+              });
+              saveEvent({
+                id: ev.id,
+                code: ev.code,
+                title: ev.title,
+                role: 'admin',
+                token: ev.adminToken,
+                operatorToken: ev.operatorToken,
+                createdAt: ev.createdAt,
+              });
               navigate(`/admin/${ev.id}`);
             });
           }}
@@ -113,18 +132,41 @@ function HostTicket() {
             <label className="label" htmlFor="ev-title">
               Event name
             </label>
-            <input id="ev-title" ref={titleRef} className="field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required placeholder="Awards Night 2026" />
+            <input
+              id="ev-title"
+              ref={titleRef}
+              className="field"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={120}
+              required
+              placeholder="Awards Night 2026"
+            />
           </div>
           {needsPassword && (
             <div>
               <label className="label" htmlFor="ev-pass">
                 Server password
               </label>
-              <input id="ev-pass" type="password" className="field" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-              <p className="mt-1 text-sm text-ink-2">Whoever runs this server set a password for creating events.</p>
+              <input
+                id="ev-pass"
+                type="password"
+                className="field"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete="current-password"
+              />
+              <p className="mt-1 text-sm text-ink-2">
+                Whoever runs this server set a password for creating events.
+              </p>
             </div>
           )}
-          <button type="submit" className="btn btn-yellow self-start" disabled={a.busy || !title.trim()}>
+          <button
+            type="submit"
+            className="btn btn-yellow self-start"
+            disabled={a.busy || !title.trim()}
+          >
             {a.busy ? 'Printing your event…' : 'Create event'}
           </button>
           <ErrorText>{a.error}</ErrorText>
@@ -134,7 +176,8 @@ function HostTicket() {
   );
 }
 
-const createdLabel = (ts: number) => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+const createdLabel = (ts: number) =>
+  new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 
 function MyEvents() {
   const [list, setList] = useState<SavedEvent[]>(() => savedEvents());
@@ -193,6 +236,7 @@ function MyEvents() {
 }
 
 export function Home() {
+  useTitle('meetdo · live Q&A, polls and nominations');
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center justify-between px-5 py-4">

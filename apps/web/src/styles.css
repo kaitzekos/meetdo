@@ -9,7 +9,9 @@
   font-weight: 100 900;
   font-stretch: 50% 150%;
   font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Anybody';
@@ -17,21 +19,29 @@
   font-weight: 100 900;
   font-stretch: 50% 150%;
   font-display: swap;
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
 }
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   src: url('/fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2');
   font-weight: 200 800;
   font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   src: url('/fonts/atkinson-hyperlegible-next-latin-ext.woff2') format('woff2');
   font-weight: 200 800;
   font-display: swap;
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
 }
 
 /* ---------- the print shop: stock and inks ---------- */
@@ -43,6 +53,8 @@
   --pink: #ff48b0;
   --blue: #0078bf;
   --yellow: #ffe800;
+  /* Notification counts only: the one red on the page, so a badge reads as "new" at a glance. */
+  --alert: #d7192d;
   /* Text-safe versions of the inks on this stock (>= 4.5:1). */
   --pink-text: #c2006e;
   --blue-text: #00609a;
@@ -182,6 +194,29 @@
   }
 
   /* Stamped buttons: press down like a rubber stamp. */
+  /* A dashboard tab with something new: lit in yellow ink with a soft glow, count on the right. */
+  .tab-alert {
+    border-color: var(--rule);
+    background: var(--yellow);
+    color: var(--on-ink);
+    box-shadow: 0 0 12px 1px color-mix(in srgb, var(--yellow) 75%, transparent);
+    animation: tab-glow 1.4s ease-in-out 3;
+  }
+  .count-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.375rem;
+    height: 1.375rem;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background: var(--alert);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    animation: badge-pop 280ms var(--ease-print) both;
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;
@@ -205,7 +240,8 @@
   .btn:active:not(:disabled) {
     transform: translate(1px, 1px);
   }
-  .btn:disabled {
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
     cursor: not-allowed;
     border-style: dashed;
     color: var(--ink-2);
@@ -223,6 +259,15 @@
   }
   .btn-yellow:hover:not(:disabled) {
     background: color-mix(in srgb, var(--yellow) 85%, var(--ink));
+  }
+  /* A disabled ink button prints as an empty dashed slot, so it never reads as live. */
+  .btn-pink:disabled,
+  .btn-pink[aria-disabled='true'],
+  .btn-yellow:disabled,
+  .btn-yellow[aria-disabled='true'] {
+    background: var(--paper);
+    color: var(--ink-2);
+    border-style: dashed;
   }
   .btn-sm {
     min-height: 2.25rem;
@@ -267,7 +312,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Ink bar: --w is 0..100. The label is printed twice, the on-ink copy clipped to the bar. */
+  /* Ink bar: --w is 0..100. Each glyph prints once: the paper copy is clipped to the unfilled part, the on-ink copy to the fill. */
   .ink-row {
     --w: 0;
     position: relative;
@@ -283,10 +328,26 @@
     background: var(--pink);
     mix-blend-mode: var(--blend);
     z-index: -1;
+    pointer-events: none;
   }
+  /* The blue plate sits out of register under the pink. Only its offset edge prints (blue on paper, violet where it
+     overprints the pink), so labels always sit on clean pink. The leader keeps its plate; a new vote presses it in. */
   .ink-pass {
     background: var(--blue);
     opacity: 0;
+    translate: 0.35rem -0.3rem;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 100%,
+      calc(100% - 0.65rem) 100%,
+      calc(100% - 0.65rem) 0.6rem,
+      0 0.6rem
+    );
+    transition: opacity 300ms var(--ease-print);
+  }
+  .ink-row.is-lead .ink-pass {
+    opacity: 1;
   }
   .ink-label {
     display: flex;
@@ -294,12 +355,72 @@
     justify-content: space-between;
     gap: 1rem;
   }
+  .ink-label-off {
+    clip-path: inset(0 0 0 calc(var(--w) * 1%));
+  }
   .ink-label-on {
     position: absolute;
     inset: 0;
     color: var(--on-ink);
     clip-path: inset(0 calc(100% - var(--w) * 1%) 0 0);
     pointer-events: none;
+  }
+  /* Room-size bars share the height they are given; the type steps down as rows are added. */
+  .ink-room {
+    font-size: clamp(1.5rem, min(5vh, calc(36vh / var(--rows, 4)), 3vw), 4rem);
+  }
+
+  /* Calm bars for operator and phone panels: a halftone wash with the count in ink.
+     Only the row that just changed prints solid pink, for a moment. */
+  .ink-calm .ink-fill {
+    background:
+      radial-gradient(circle, var(--pink) 1px, transparent 1.4px) 0 0 / 6px 6px,
+      color-mix(in srgb, var(--pink) 20%, transparent);
+  }
+  .ink-calm .ink-pass {
+    background: var(--pink);
+    translate: none;
+    clip-path: none;
+    transition: none;
+  }
+  .ink-calm .ink-label-off {
+    clip-path: none;
+  }
+  .ink-calm .ink-label-on {
+    display: none;
+  }
+  .ink-calm.is-hot .ink-label-off {
+    clip-path: inset(0 0 0 calc(var(--w) * 1%));
+  }
+  .ink-calm.is-hot .ink-label-on {
+    display: flex;
+  }
+
+  /* Presenter layout. The head shares the top row with the join ticket; the body takes the full width below it.
+     A view that is a single block (the splash, one question) fills the whole left column. */
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 3vw;
+    row-gap: 3vh;
+  }
+  .stage > * {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .stage > .stage-ticket {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .stage > .stage-head {
+    grid-row: 1;
+  }
+  .stage > .stage-body {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 
@@ -325,4 +446,21 @@
 }
 .ink-stamp {
   animation: ink-stamp 320ms var(--ease-print) both;
+}
+
+@keyframes tab-glow {
+  50% {
+    box-shadow: 0 0 20px 5px color-mix(in srgb, var(--yellow) 90%, transparent);
+  }
+}
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  to {
+    transform: none;
+  }
 }
