@@ -41,6 +41,8 @@ COPY --from=build /app/apps/server/package.json ./apps/server/package.json
 COPY --from=build /app/apps/server/dist ./apps/server/dist
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# Cloudflare's tunnel program, for the dashboard's "Share publicly" button. A static binary from the official image.
+COPY --from=cloudflare/cloudflared:2026.12.0 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 3000

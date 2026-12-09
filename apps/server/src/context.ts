@@ -1,5 +1,6 @@
 import type { Config } from './config';
 import type { Db } from './db';
+import type { ShareTunnel } from './share/tunnel';
 
 export type Role = 'admin' | 'operator';
 
@@ -18,6 +19,8 @@ export interface AppContext {
   config: Config;
   bus: Broadcaster;
   now: () => number;
+  /** The "Share publicly" tunnel; absent in tests and when sharing is turned off. */
+  share?: ShareTunnel;
 }
 
 export const silentBroadcaster: Broadcaster = { toEvent() {}, toStaff() {} };

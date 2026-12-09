@@ -15,6 +15,7 @@ import {
 } from '../../events/service';
 import { HttpError, requireStaff } from '../../http/auth';
 import { missLimiter } from '../../http/missLimiter';
+import { isLocalRequest, lanAddresses } from '../../lib/lanAddresses';
 import type { MeetdoModule } from '../types';
 
 const settingsPatch = z
@@ -40,11 +41,18 @@ export const eventsModule: MeetdoModule = {
       return createEvent(ctx, body.title);
     });
 
-    app.get('/api/server', async () => ({
-      createPasswordRequired: Boolean(ctx.config.createPassword),
-      aiMatching: ctx.config.aiEnabled,
-      publicUrl: ctx.config.publicUrl,
-    }));
+    app.get('/api/server', async (req) => {
+      // PUBLIC_URL, or the "Share publicly" address while sharing is on.
+      const publicUrl = ctx.config.publicUrl ?? ctx.share?.url ?? null;
+      return {
+        createPasswordRequired: Boolean(ctx.config.createPassword),
+        aiMatching: ctx.config.aiEnabled,
+        publicUrl,
+        // Only for a host on this same computer using localhost, so the join link can point phones at the Wi-Fi address.
+        lanAddresses: !publicUrl && isLocalRequest(req.ip, req.hostname) ? lanAddresses() : [],
+        share: ctx.share ? ctx.share.state : null,
+      };
+    });
 
     app.get<{ Params: { code: string } }>('/api/events/by-code/:code', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req) => {
       if (codeMisses.blocked(req.ip, ctx.now())) throw new HttpError(429, 'Too many wrong codes from this network. Wait a few minutes and try again.');

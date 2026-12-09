@@ -10,17 +10,28 @@ import { openDb, type Db } from './db';
 import { createHub } from './realtime/hub';
 import { modules } from './modules';
 import { cleanupIdleEvents } from './events/service';
+import { findCloudflared } from './share/cloudflared';
+import { ShareTunnel } from './share/tunnel';
+
+const LOOPBACK = /^(127\.|::1$|::ffff:127\.)/;
 
 export async function buildApp(opts: { config?: Config; db?: Db; logger?: boolean } = {}) {
   const config = opts.config ?? defaultConfig;
+  const share = config.shareEnabled
+    ? new ShareTunnel({ port: config.port, findBinary: () => findCloudflared(config.dataDir) })
+    : undefined;
   const app = Fastify({
     logger: opts.logger ?? { level: config.isProduction ? 'info' : 'warn' },
-    trustProxy: config.trustProxy,
+    // While sharing, visitors arrive through cloudflared on this computer. Trust its X-Forwarded-For then, so rate
+    // limits see each visitor's own address instead of one shared 127.0.0.1.
+    trustProxy:
+      config.trustProxy ||
+      ((addr: string, hop: number) => hop === 0 && share?.state.status === 'on' && LOOPBACK.test(addr)),
     bodyLimit: 1024 * 1024,
   });
 
   // Context is filled in once the hub exists (the bus needs the HTTP server).
-  const ctx = { config, db: opts.db ?? openDb(config.dbFile), now: () => Date.now() } as AppContext;
+  const ctx = { config, db: opts.db ?? openDb(config.dbFile), now: () => Date.now(), share } as AppContext;
   const { io, bus } = createHub(app.server, () => ctx, modules, config.isProduction ? false : true);
   ctx.bus = bus;
 
@@ -56,6 +67,7 @@ export async function buildApp(opts: { config?: Config; db?: Db; logger?: boolea
   cleanup.unref();
   app.addHook('onClose', async () => {
     clearInterval(cleanup);
+    share?.stop();
     io.close();
   });
 

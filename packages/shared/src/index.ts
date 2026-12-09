@@ -6,3 +6,4 @@ export * from './analytics';
 export * from './polls';
 export * from './quiz';
 export * from './publicUrl';
+export * from './joinAddress';

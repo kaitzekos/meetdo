@@ -1,5 +1,5 @@
 import type { CreatedEvent, EventSettings } from '@meetdo/shared';
-import { CopyPlus, KeyRound, Settings2 } from 'lucide-react';
+import { CopyPlus, Globe, KeyRound, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -8,6 +8,7 @@ import { ErrorText } from '../../components/ErrorText';
 import { joinUrl } from '../../components/JoinTicket';
 import { useAnnouncer } from '../../components/LiveRegion';
 import { api } from '../../lib/api';
+import { refreshServerAddresses, useJoinAddress } from '../../lib/joinAddress';
 import { forgetEvent, saveEvent, savedEvent } from '../../lib/myEvents';
 import { useAction } from '../../lib/useAction';
 import type { AdminTab, StaffSession } from '../../modules/types';
@@ -96,7 +97,7 @@ function DuplicateEvent({ session }: { session: StaffSession }) {
 }
 
 /** The team's operator link. A new one turns the old one off at once, so it asks for a second press. */
-function OperatorLink({ session }: { session: StaffSession }) {
+function OperatorLink({ session, origin }: { session: StaffSession; origin: string }) {
   const a = useAction();
   const live = useAnnouncer();
   const [token, setToken] = useState(() => savedEvent(session.eventId)?.operatorToken);
@@ -105,7 +106,7 @@ function OperatorLink({ session }: { session: StaffSession }) {
       {token ? (
         <LinkRow
           label="Operator link"
-          url={`${window.location.origin}/admin/${session.eventId}#t=${token}`}
+          url={`${origin}/admin/${session.eventId}#t=${token}`}
           secret
           hint="For your team: runs nominations, review and chat sources, but cannot change settings or delete the event."
         />
@@ -149,13 +150,118 @@ function OperatorLink({ session }: { session: StaffSession }) {
   );
 }
 
+const SHARE_GUIDE =
+  'https://github.com/kaitzekos/meetdo/blob/main/docs/deploy/cloudflare-tunnel.md';
+
+/**
+ * Who can open the links below, and the "Share publicly" button that gives this server a free public address
+ * (a Cloudflare quick tunnel) so people anywhere can join. Hidden when the server already has a PUBLIC_URL.
+ */
+function ReachPanel({ session, isAdmin }: { session: StaffSession; isAdmin: boolean }) {
+  const address = useJoinAddress();
+  const a = useAction();
+  const share = address.share;
+  if (!address.ready) return null;
+
+  const send = (action: 'start' | 'stop') =>
+    void a.run(async () => {
+      try {
+        await api(`/api/events/${session.eventId}/share`, {
+          body: { action },
+          token: session.token,
+        });
+      } finally {
+        await refreshServerAddresses();
+      }
+    });
+
+  if (share?.status === 'on' && share.url) {
+    return (
+      <div className="line-live flex flex-col gap-2 p-3 text-sm">
+        <p className="font-bold">Anyone, anywhere can join.</p>
+        <p>
+          meetdo is shared through Cloudflare at <strong>{new URL(share.url).host}</strong>. The
+          address works while meetdo keeps running on this computer, and it changes each time you
+          share.
+        </p>
+        {isAdmin && (
+          <button
+            type="button"
+            className="btn btn-sm self-start"
+            aria-disabled={a.busy}
+            onClick={() => send('stop')}
+          >
+            <Globe size={16} aria-hidden /> Stop sharing
+          </button>
+        )}
+        <ErrorText>{a.error}</ErrorText>
+      </div>
+    );
+  }
+  if (address.reach === 'public') return null;
+
+  const starting = a.busy || share?.status === 'starting';
+  const host = new URL(address.origin).host;
+  return (
+    <div className="line-pending flex flex-col gap-2 p-3 text-sm">
+      <p className="font-bold">
+        {address.reach === 'this-computer'
+          ? 'Only this computer can open these links.'
+          : 'These links only work on the same Wi-Fi as this computer.'}
+      </p>
+      {share ? (
+        <>
+          <p>
+            {address.reach === 'this-computer'
+              ? `${host} does not work on anyone else's phone. `
+              : 'People joining from somewhere else, such as a Zoom call, cannot open them. '}
+            Share meetdo publicly to get a free https address that works for everyone, anywhere.
+          </p>
+          {isAdmin ? (
+            <button
+              type="button"
+              className="btn btn-sm self-start"
+              aria-disabled={starting}
+              onClick={() => send('start')}
+            >
+              <Globe size={16} aria-hidden />{' '}
+              {starting ? 'Getting a public address…' : 'Share publicly'}
+            </button>
+          ) : (
+            <p className="text-ink-2">Ask the event admin to share it publicly.</p>
+          )}
+          {starting && (
+            <p className="text-ink-2" role="status">
+              The first time, meetdo downloads Cloudflare&apos;s free tunnel program. This can take
+              a minute.
+            </p>
+          )}
+          {share.status === 'error' && share.error && !a.busy && (
+            <ErrorText>{share.error}</ErrorText>
+          )}
+          <ErrorText>{a.error}</ErrorText>
+        </>
+      ) : (
+        <p>
+          For people joining from somewhere else, give meetdo a public address with a free{' '}
+          <a className="underline" href={SHARE_GUIDE} target="_blank" rel="noreferrer">
+            Cloudflare Tunnel
+          </a>{' '}
+          or put it on a server.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SettingsTab({ session }: { session: StaffSession }) {
   const navigate = useNavigate();
   const a = useAction();
   const isAdmin = session.role === 'admin';
   const settings = session.hello.settings;
   const [pinned, setPinned] = useState<boolean | null>(null);
-  const origin = window.location.origin;
+  const address = useJoinAddress();
+  const origin = address.origin;
   const code = session.hello.event.code;
 
   useEffect(() => {
@@ -170,17 +276,18 @@ function SettingsTab({ session }: { session: StaffSession }) {
         <h2 id="links-title" className="display text-4xl">
           Links
         </h2>
+        <ReachPanel session={session} isAdmin={isAdmin} />
         <LinkRow
           label="Audience"
-          url={joinUrl(code)}
-          hint={`Or go to ${window.location.host} and enter ${code}.`}
+          url={joinUrl(origin, code)}
+          hint={`Or go to ${new URL(origin).host} and enter ${code}.`}
         />
         <LinkRow
           label="Presenter screen"
           url={`${origin}/e/${code}/present`}
           hint="Open on the projector or share this window in your meeting."
         />
-        {isAdmin && <OperatorLink session={session} />}
+        {isAdmin && <OperatorLink session={session} origin={origin} />}
         {isAdmin && (
           <LinkRow
             label="Admin link"

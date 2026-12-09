@@ -231,7 +231,9 @@ npm start       # start it on http://localhost:3000
 Data is stored in `apps/server/data/`.
 
 > [!TIP]
-> **Want phones to join?** They need an address they can reach. On the same Wi-Fi, use your computer's local address (for example `http://192.168.1.20:3000`). For a public event, put meetdo on a server or behind a [Cloudflare Tunnel](docs/deploy/cloudflare-tunnel.md). Open the presenter screen from that same address, because the join code and QR code use the address in your browser.
+> **Want people to join from anywhere?** In the dashboard, open **Links and settings** and press **Share publicly**. meetdo gets a free `https://…trycloudflare.com` address from Cloudflare (no account needed), and every join link and QR code switches to it, the presenter screen included. The address lasts while meetdo keeps running and changes each time you share. For a permanent address, put meetdo on a server and set `PUBLIC_URL`.
+>
+> Without sharing, `localhost` only works on your own computer, so meetdo puts your computer's Wi-Fi address (for example `http://192.168.1.20:3000`) in the join link instead. Phones on the same Wi-Fi can join that way.
 
 > [!IMPORTANT]
 > **Back up your data folder** (`/data` in Docker). It holds every event and the secret key that protects your chat connections. If that key (`APP_SECRET`) is lost or changed, saved connection secrets can't be read and have to be entered again.
@@ -249,6 +251,7 @@ All settings are environment variables, and all are optional. The full list, wit
 | `APP_SECRET`        | _(generated)_                | Key that encrypts saved connection secrets. If unset, one is generated in `DATA_DIR`. Keep it stable.                                             |
 | `PUBLIC_URL`        | _(none)_                     | This server's public HTTPS address. Needed by webhook connectors such as Microsoft Teams.                                                         |
 | `TRUST_PROXY`       | _(off)_                      | Set this behind a reverse proxy or tunnel, so rate limits see real visitor addresses. `true`, a hop count, or a list of proxy IPs or CIDR ranges. |
+| `PUBLIC_SHARE`      | _(on)_                       | Set to `off` to remove the dashboard's **Share publicly** button. It is always off when `PUBLIC_URL` is set.                                      |
 | `ANTHROPIC_API_KEY` | _(none)_                     | Turns on AI help with names. See [How names are matched](#how-names-are-matched).                                                                 |
 | `ANTHROPIC_MODEL`   | `claude-opus-5-5`            | The Claude model used for AI matching.                                                                                                            |
 | `AI_MATCHING`       | _(on when a key is set)_     | Set to `off` to keep the key but turn off AI matching.                                                                                            |

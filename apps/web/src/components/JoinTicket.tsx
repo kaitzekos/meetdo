@@ -1,7 +1,8 @@
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
+import { useJoinAddress } from '../lib/joinAddress';
 
-export const joinUrl = (code: string) => `${window.location.origin}/e/${code}`;
+export const joinUrl = (origin: string, code: string) => `${origin}/e/${code}`;
 export const prettyCode = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 function useQrSvg(text: string) {
@@ -20,9 +21,10 @@ function useQrSvg(text: string) {
 
 /** The rotated ticket stub with the join code and a QR code, printed on yellow. */
 export function JoinTicket({ code, size = 'lg', className = '' }: { code: string; size?: 'lg' | 'sm'; className?: string }) {
-  const url = joinUrl(code);
+  const { origin } = useJoinAddress();
+  const url = joinUrl(origin, code);
   const svg = useQrSvg(url);
-  const host = window.location.host;
+  const host = new URL(origin).host;
   const lg = size === 'lg';
   return (
     <figure

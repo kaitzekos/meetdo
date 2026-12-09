@@ -51,6 +51,8 @@ export const config = {
   createPassword: process.env.CREATE_PASSWORD || null,
   eventTtlDays: int(process.env.EVENT_TTL_DAYS, 30),
   publicUrl: process.env.PUBLIC_URL?.replace(/\/$/, '') ?? null,
+  /** The dashboard's "Share publicly" button (a Cloudflare quick tunnel). Off when PUBLIC_URL is set or PUBLIC_SHARE=off. */
+  shareEnabled: !process.env.PUBLIC_URL && process.env.PUBLIC_SHARE !== 'off',
   anthropicModel: process.env.ANTHROPIC_MODEL ?? 'claude-opus-5-5',
   aiEnabled: Boolean(process.env.ANTHROPIC_API_KEY) && process.env.AI_MATCHING !== 'off',
   webDist: process.env.WEB_DIST ?? path.resolve(import.meta.dirname, '../../web/dist'),

@@ -7,6 +7,13 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 ### Added
 
 - The README shows how to run the published Docker image with one `docker run` command.
+- The dashboard's Links section says who can open your links (only this computer, the same Wi-Fi or anyone) and how to reach more people.
+- **Share publicly**: one button in the dashboard gives meetdo a free public https address through a Cloudflare quick tunnel, so people anywhere can join without a server or an account. Join links and QR codes switch to it on every screen. Turn it off with `PUBLIC_SHARE=off`.
+- The Docker image includes Cloudflare's `cloudflared`, so sharing works in Docker too.
+
+### Changed
+
+- A host who opens meetdo on `localhost` now gets join links and QR codes with the computer's Wi-Fi address, so phones on the same network can join. A set `PUBLIC_URL` is used instead when there is one.
 
 ## [0.1.0] - 2026-12-09
 
