@@ -24,7 +24,7 @@ export function mapSdkChat(
     typeof p.timestamp === 'number' && p.timestamp > 0 ? p.timestamp : (opts.nowMs ?? Date.now());
   const sentAt = Math.trunc(ts < 1e12 ? ts * 1000 : ts);
   return {
-    connector: 'zoom-bot',
+    connector: 'meeting-bot',
     platformMessageId: (
       p.id?.trim() || `${opts.meetingNumber}:${userId ?? senderName}:${sentAt}:${text}`
     ).slice(0, 200),

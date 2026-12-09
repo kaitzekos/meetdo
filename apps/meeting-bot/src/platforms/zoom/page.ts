@@ -24,7 +24,7 @@ export function renderPage(p: JoinParams): string {
     .map((n) => `<script src="${cdn}/lib/vendor/${n}.min.js"></script>`)
     .join('\n');
   return `<!doctype html>
-<html><head><meta charset="utf-8"><title>meetdo zoom bot</title>
+<html><head><meta charset="utf-8"><title>meetdo meeting bot</title>
 ${vendor}
 <script src="${cdn}/zoom-meeting-embedded-${v}.min.js"></script>
 </head><body><div id="zoom"></div>
