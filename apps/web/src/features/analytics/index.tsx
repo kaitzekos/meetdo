@@ -24,8 +24,8 @@ function Round({ round }: { round: RoundAnalytics }) {
       <Counts
         label={`${round.category} counts`}
         items={[
-          ['messages', round.rawSubmissions],
-          ['people', round.uniqueParticipants],
+          ['messages', round.rawSubmissions, 'message'],
+          ['people', round.uniqueParticipants, 'person'],
           ['counted', round.validNominations],
         ]}
       />
@@ -94,9 +94,9 @@ function AnalyticsTab({ session }: { session: StaffSession }) {
           <Counts
             label="Chat counts"
             items={[
-              ['messages', chat.messages],
-              ['people', chat.uniqueSenders],
-              ['sources', chat.byConnector.length],
+              ['messages', chat.messages, 'message'],
+              ['people', chat.uniqueSenders, 'person'],
+              ['sources', chat.byConnector.length, 'source'],
             ]}
           />
           <ColumnChart series={chat.series} />
@@ -137,8 +137,8 @@ function AnalyticsTab({ session }: { session: StaffSession }) {
             <Counts
               label="Q&A"
               items={[
-                ['questions', qa.questions],
-                ['votes', qa.votes],
+                ['questions', qa.questions, 'question'],
+                ['votes', qa.votes, 'vote'],
                 ['answered', qa.answered],
               ]}
             />
@@ -147,8 +147,8 @@ function AnalyticsTab({ session }: { session: StaffSession }) {
             <Counts
               label="Polls"
               items={[
-                ['polls', polls.polls],
-                ['responses', polls.responses],
+                ['polls', polls.polls, 'poll'],
+                ['responses', polls.responses, 'response'],
               ]}
             />
           )}
@@ -156,8 +156,8 @@ function AnalyticsTab({ session }: { session: StaffSession }) {
             <Counts
               label="Quiz"
               items={[
-                ['quizzes', quiz.quizzes],
-                ['players', quiz.players],
+                ['quizzes', quiz.quizzes, 'quiz'],
+                ['players', quiz.players, 'player'],
               ]}
             />
           )}

@@ -2,13 +2,16 @@ import type { MessageSeries } from '@meetdo/shared';
 
 const hhmm = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-/** Counts printed in a row, read left to right (same form as the nominations tally strip). */
-export function Counts({ items, label }: { items: [string, number][]; label?: string }) {
+/**
+ * Counts printed in a row, read left to right (same form as the nominations tally strip).
+ * Each item is [plural, count] or [plural, count, singular], so a count of 1 reads "1 source", not "1 sources".
+ */
+export function Counts({ items, label }: { items: [string, number, string?][]; label?: string }) {
   return (
     <dl aria-label={label} className="flex flex-wrap gap-x-6 gap-y-1 border-b-2 border-rule py-2">
-      {items.map(([name, n]) => (
+      {items.map(([name, n, one]) => (
         <div key={name} className="flex items-baseline gap-1.5">
-          <dt className="order-2 text-sm text-ink-2">{name}</dt>
+          <dt className="order-2 text-sm text-ink-2">{n === 1 && one ? one : name}</dt>
           <dd className="tnum order-1 text-2xl font-extrabold">{n}</dd>
         </div>
       ))}

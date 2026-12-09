@@ -16,6 +16,11 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 - Phones joining an event download about a third less: each screen now loads on its own, so the audience page no longer carries the dashboard.
 - The README says plainly which chat sources have been tested against the real platform.
 - A host who opens meetdo on `localhost` now gets join links and QR codes with the computer's Wi-Fi address, so phones on the same network can join. A set `PUBLIC_URL` is used instead when there is one.
+- The README screenshots are retaken: the chat sources list matches the app, the join ticket shows a sample public address, and the analytics chart spreads the sample chat over time.
+
+### Fixed
+
+- The event report says "1 source", "1 poll" and "1 person" instead of "1 sources", "1 polls" and "1 people".
 
 ### Security
 
