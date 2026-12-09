@@ -34,7 +34,16 @@ npm test
 npm run build
 ```
 
-`npm run test:watch` reruns tests as you edit. End-to-end tests use Playwright: `npm run e2e`.
+`npm run test:watch` reruns tests as you edit.
+
+End-to-end tests use Playwright. They build the app, start it on port 4310 with a throwaway data folder, and drive the host, audience and presenter screens in separate browsers:
+
+```sh
+npx playwright install chromium   # once
+npm run e2e
+```
+
+To use a browser you already have instead, set `E2E_BROWSER_CHANNEL=msedge` (or `chrome`). A failed run keeps a trace in `test-results/`; open it with `npx playwright show-trace`.
 
 ## Database changes
 
