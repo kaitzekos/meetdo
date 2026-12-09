@@ -1,0 +1,45 @@
+{
+  "name": "meetdo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Self-hostable live Q&A, polls, quizzes and chat-powered nominations for events.",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @meetdo/server & npm run dev --workspace @meetdo/web",
+    "dev:server": "npm run dev --workspace @meetdo/server",
+    "dev:web": "npm run dev --workspace @meetdo/web",
+    "build": "npm run build --workspace @meetdo/web && npm run build --workspace @meetdo/server",
+    "start": "npm run start --workspace @meetdo/server",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
+  }
+}
