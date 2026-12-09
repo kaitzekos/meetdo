@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "meetdo chat capture",
+  "version": "0.1.0",
+  "description": "Sends the live chat of a web meeting (Zoom, Google Meet, Teams, Skool and more) to your meetdo event.",
+  "minimum_chrome_version": "116",
+  "action": { "default_popup": "popup.html", "default_title": "meetdo chat capture" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["storage", "alarms", "activeTab", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://app.zoom.us/*",
+        "https://*.zoom.us/wc/*",
+        "https://meet.google.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.live.com/*",
+        "https://teams.cloud.microsoft/*",
+        "https://www.skool.com/*",
+        "https://streamyard.com/*",
+        "https://studio.restream.io/*",
+        "https://chat.restream.io/*"
+      ],
+      "js": [
+        "src/dom.js",
+        "platforms/zoom.js",
+        "platforms/meet.js",
+        "platforms/teams.js",
+        "platforms/skool.js",
+        "platforms/streamyard.js",
+        "platforms/restream.js",
+        "platforms/generic.js",
+        "src/capture.js",
+        "src/picker.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>meetdo chat capture</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>meetdo</h1>
+      <p>Chat capture</p>
+    </header>
+
+    <section id="pair-section" aria-labelledby="pair-heading" hidden>
+      <h2 id="pair-heading">Pair with an event</h2>
+      <p class="hint">
+        In meetdo, open the event dashboard, then Chat sources, then Browser extension. Copy both
+        values here.
+      </p>
+      <form id="pair-form" novalidate>
+        <label for="ingest-url">Ingest URL</label>
+        <input
+          id="ingest-url"
+          type="url"
+          required
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="https://meetdo.example.com/api/events/…/ingest"
+        />
+        <label for="ingest-token">Ingest token</label>
+        <input id="ingest-token" type="password" required autocomplete="off" spellcheck="false" />
+        <button class="primary" type="submit">Pair</button>
+        <p id="pair-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section id="event-section" aria-labelledby="event-heading" hidden>
+      <h2 id="event-heading">Event</h2>
+      <p><span id="event-host"></span><br />Event <code id="event-id"></code></p>
+      <button id="unpair" type="button">Unpair</button>
+    </section>
+
+    <section aria-labelledby="tab-heading">
+      <h2 id="tab-heading">This tab</h2>
+      <p id="tab-status" aria-live="polite"></p>
+      <div class="actions">
+        <button id="start" class="primary" type="button" hidden>Start capture</button>
+        <button id="stop" type="button" hidden>Stop capture</button>
+        <button id="pick" type="button">Pick the chat panel</button>
+      </div>
+      <p id="tab-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section aria-labelledby="sending-heading">
+      <h2 id="sending-heading">Sending</h2>
+      <dl>
+        <div>
+          <dt>Sent</dt>
+          <dd id="sent">0</dd>
+        </div>
+        <div>
+          <dt>Waiting</dt>
+          <dd id="waiting">0</dd>
+        </div>
+        <div>
+          <dt>Last sent</dt>
+          <dd id="last-sent">never</dd>
+        </div>
+      </dl>
+      <p id="last-error" class="error" role="alert" hidden></p>
+    </section>
+  </body>
+</html>
