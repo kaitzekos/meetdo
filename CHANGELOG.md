@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to meetdo are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The README shows how to run the published Docker image with one `docker run` command.
+
+## [0.1.0] - 2026-12-09
+
+The first public release.
+
+### Added
+
+**Live activities**
+
+- Nomination rounds with categories, nominee lists and nicknames.
+- Q&A with upvotes, moderation and host replies.
+- Polls: multiple choice, word cloud, rating and open text, with votes by chat letter.
+- Quizzes with a lobby, timed questions, speed scoring and a podium.
+
+**Screens**
+
+- An audience page that people open with a 6-digit code or a QR code. It leads with the live activity and lists the rest under "Also running".
+- A presenter screen and a stream overlay.
+- A host dashboard with activity badges on its tabs.
+- Light and dark themes.
+
+**For the host**
+
+- A review list for unclear names, plus merging duplicates, renaming and adding nicknames.
+- Removing any message from the count.
+- Name matching that understands full names, nicknames and first name plus last initial.
+- Optional AI help with messy names, used only when you add an Anthropic API key.
+- An event report, a results CSV and a full audit CSV.
+- Operator links that the admin can replace at any time, which revokes the old link.
+- Saved event details and duplicating an event's setup.
+
+**Chat sources**
+
+- Zoom webinar and meeting chat, by webhook or Realtime Media Streams (RTMS).
+- YouTube Live, Twitch, Discord and Facebook Live.
+- Restream, which brings every chat it collects into one connection.
+- Microsoft Teams meeting chat, through Microsoft Graph.
+- A browser extension for Zoom on the web, Google Meet, Teams on the web and Skool.
+- Importing a saved chat file (Zoom "Save chat", or `Name: message` lines).
+- A Test connection button for each source, which also refuses sources with missing details.
+
+**Running it**
+
+- A Docker image for amd64 and arm64 at `ghcr.io/kaitzekos/meetdo`, and a Docker Compose file.
+- Deploy guides for Docker, Railway, Fly.io and Cloudflare Tunnel.
+- One SQLite database file for all data, with connector secrets encrypted at rest.
+- An optional password for creating events (`CREATE_PASSWORD`).
+
+[Unreleased]: https://github.com/kaitzekos/meetdo/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kaitzekos/meetdo/releases/tag/v0.1.0
