@@ -1,5 +1,5 @@
-import type { CreatedEvent } from '@meetdo/shared';
-import { ArrowRight, Ticket } from 'lucide-react';
+import type { CreatedEvent, EventSummary } from '@meetdo/shared';
+import { ArrowRight, Pin, Ticket } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorText } from '../components/ErrorText';
@@ -104,7 +104,7 @@ function HostTicket() {
             e.preventDefault();
             void a.run(async () => {
               const ev = await api<CreatedEvent>('/api/events', { body: { title: title.trim(), password: password || undefined } });
-              saveEvent({ id: ev.id, code: ev.code, title: ev.title, role: 'admin', token: ev.adminToken, operatorToken: ev.operatorToken });
+              saveEvent({ id: ev.id, code: ev.code, title: ev.title, role: 'admin', token: ev.adminToken, operatorToken: ev.operatorToken, createdAt: ev.createdAt });
               navigate(`/admin/${ev.id}`);
             });
           }}
@@ -134,8 +134,18 @@ function HostTicket() {
   );
 }
 
+const createdLabel = (ts: number) => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+
 function MyEvents() {
   const [list, setList] = useState<SavedEvent[]>(() => savedEvents());
+  // Fresh title, created date and "kept" flag from the server, when the event still exists.
+  const [summaries, setSummaries] = useState<Record<string, EventSummary>>({});
+  useEffect(() => {
+    for (const e of savedEvents())
+      api<EventSummary>(`/api/events/${e.id}/summary`, { token: e.token })
+        .then((s) => setSummaries((m) => ({ ...m, [e.id]: s })))
+        .catch(() => {});
+  }, []);
   if (!list.length) return null;
   return (
     <section className="w-full max-w-xl" aria-labelledby="mine-title">
@@ -143,27 +153,40 @@ function MyEvents() {
         Your events on this device
       </h2>
       <ul className="flex flex-col gap-2">
-        {list.map((e) => (
-          <li key={e.id} className="line-hair flex items-center gap-3 px-3 py-2">
-            <Link to={`/admin/${e.id}`} className="min-w-0 flex-1 font-bold">
-              <span className="block truncate">{e.title}</span>
-              <span className="tnum block text-sm font-normal text-ink-2">
-                {e.code} · {e.role === 'admin' ? 'Admin' : 'Operator'}
-              </span>
-            </Link>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                forgetEvent(e.id);
-                setList(savedEvents());
-              }}
-              aria-label={`Forget ${e.title} on this device`}
-            >
-              Forget
-            </button>
-          </li>
-        ))}
+        {list.map((e) => {
+          const s = summaries[e.id];
+          const createdAt = s?.createdAt ?? e.createdAt;
+          return (
+            <li key={e.id} className="line-hair flex items-center gap-3 px-3 py-2">
+              <Link to={`/admin/${e.id}`} className="min-w-0 flex-1 font-bold">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate">{s?.title ?? e.title}</span>
+                  {s?.pinned && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-pink-text">
+                      <Pin size={14} strokeWidth={2.5} aria-hidden />
+                      Kept
+                    </span>
+                  )}
+                </span>
+                <span className="tnum block text-sm font-normal text-ink-2">
+                  {e.code} · {e.role === 'admin' ? 'Admin' : 'Operator'}
+                  {createdAt ? ` · Created ${createdLabel(createdAt)}` : ''}
+                </span>
+              </Link>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  forgetEvent(e.id);
+                  setList(savedEvents());
+                }}
+                aria-label={`Forget ${e.title} on this device`}
+              >
+                Forget
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

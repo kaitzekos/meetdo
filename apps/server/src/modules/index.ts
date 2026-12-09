@@ -1,4 +1,5 @@
 import { aiModule } from './ai';
+import { analyticsModule } from './analytics';
 import { connectorsModule } from './connectors';
 import { enterpriseConnectorsModule } from './enterpriseConnectors';
 import { eventsModule } from './events';
@@ -20,4 +21,5 @@ export const modules: MeetdoModule[] = [
   aiModule,
   qaModule,
   nominationsModule,
+  analyticsModule,
 ];

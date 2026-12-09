@@ -1,12 +1,12 @@
-import type { EventSettings } from '@meetdo/shared';
-import { Settings2 } from 'lucide-react';
+import type { CreatedEvent, EventSettings } from '@meetdo/shared';
+import { CopyPlus, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { LinkRow } from '../../components/CopyButton';
 import { ErrorText } from '../../components/ErrorText';
 import { joinUrl } from '../../components/JoinTicket';
 import { api } from '../../lib/api';
-import { forgetEvent, savedEvent } from '../../lib/myEvents';
+import { forgetEvent, saveEvent, savedEvent } from '../../lib/myEvents';
 import { useAction } from '../../lib/useAction';
 import type { AdminTab, StaffSession } from '../../modules/types';
 
@@ -17,6 +17,37 @@ const toggles: { key: keyof EventSettings; title: string; detail: string }[] = [
   { key: 'qaModeration', title: 'Approve questions before they show', detail: 'New questions wait for a host to approve them.' },
   { key: 'requireName', title: 'Ask the audience for a name', detail: 'People must enter a name before they take part.' },
 ];
+
+/** Same settings and nominations rounds (nominees and other names), in a new event with its own code and links. */
+function DuplicateEvent({ session }: { session: StaffSession }) {
+  const a = useAction();
+  const [title, setTitle] = useState('');
+  return (
+    <form
+      className="perf flex flex-col gap-2 pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void a.run(async () => {
+          const ev = await api<CreatedEvent>(`/api/events/${session.eventId}/duplicate`, { body: { title: title.trim() || undefined }, token: session.token });
+          saveEvent({ id: ev.id, code: ev.code, title: ev.title, role: 'admin', token: ev.adminToken, operatorToken: ev.operatorToken, createdAt: ev.createdAt });
+          // A full load so the dashboard starts fresh with the new event's token.
+          window.location.assign(`/admin/${ev.id}`);
+        });
+      }}
+    >
+      <label className="label mb-0" htmlFor="dup-title">
+        Name for the copy
+      </label>
+      <input id="dup-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={`${session.hello.event.title} (copy)`} />
+      <p className="text-sm text-ink-2">Copies the settings and every nominations round with its nominees and other names, ready to open again. Chat sources, messages and results stay here.</p>
+      <button type="submit" className="btn self-start" disabled={a.busy}>
+        <CopyPlus size={16} aria-hidden />
+        {a.busy ? 'Printing the copy…' : 'Duplicate this event'}
+      </button>
+      <ErrorText>{a.error}</ErrorText>
+    </form>
+  );
+}
 
 function SettingsTab({ session }: { session: StaffSession }) {
   const navigate = useNavigate();
@@ -109,6 +140,7 @@ function SettingsTab({ session }: { session: StaffSession }) {
                 <span className="block text-sm text-ink-2">Events are deleted after 30 days without activity unless kept, so results stay available for history.</span>
               </span>
             </label>
+            <DuplicateEvent session={session} />
             <div className="perf pt-4">
               <button
                 type="button"

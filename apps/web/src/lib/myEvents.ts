@@ -8,6 +8,8 @@ export interface SavedEvent {
   token: string;
   /** Kept when this browser created the event, so the admin can share the operator link. */
   operatorToken?: string;
+  /** When the event was created, if this device knows it. */
+  createdAt?: number;
   savedAt: number;
 }
 
