@@ -36,3 +36,21 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+  bot-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/meeting-bot/Dockerfile
+          push: false
+          load: true
+          tags: meetdo-bot:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The worker must start and refuse to run without its secret, inside the real image.
+      - run: |
+          docker run --rm meetdo-bot:ci node src/index.ts 2>&1 | tee out.txt || true
+          grep -q 'BOT_WORKER_SECRET is required' out.txt

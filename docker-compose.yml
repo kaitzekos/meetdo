@@ -3,7 +3,7 @@
 #   docker compose up -d
 # Optional services:
 #   docker compose --profile tunnel up -d     # public HTTPS URL through Cloudflare Tunnel
-#   docker compose --profile zoom-bot up -d   # Zoom panelist bot that reads meeting chat
+#   docker compose --profile bot up -d        # meeting bot for Google Meet, Teams and Zoom chat
 services:
   meetdo:
     image: ghcr.io/kaitzekos/meetdo:latest
@@ -14,6 +14,9 @@ services:
         required: false
     environment:
       DATA_DIR: /data
+      # Used only when BOT_RUNNER=worker (set it in .env, with BOT_WORKER_SECRET, to turn on the bot profile).
+      BOT_WORKER_URL: ${BOT_WORKER_URL:-http://bot:3100}
+      BOT_CALLBACK_URL: ${BOT_CALLBACK_URL:-http://meetdo:3000}
     ports:
       - '${MEETDO_PORT:-3000}:3000'
     volumes:
@@ -29,22 +32,19 @@ services:
     depends_on:
       - meetdo
 
-  zoom-bot:
-    profiles: [zoom-bot]
-    build: ./apps/zoom-bot
+  bot:
+    profiles: [bot]
+    build:
+      context: .
+      dockerfile: apps/meeting-bot/Dockerfile
     restart: unless-stopped
+    # Chromium needs more shared memory than Docker's 64 MB default.
+    shm_size: 1gb
     environment:
-      MEETDO_URL: ${MEETDO_URL:-http://meetdo:3000}
-      EVENT_ID: ${EVENT_ID:-}
-      INGEST_TOKEN: ${INGEST_TOKEN:-}
+      BOT_WORKER_SECRET: ${BOT_WORKER_SECRET:-}
+      MAX_BOTS: ${MAX_BOTS:-2}
       ZOOM_SDK_KEY: ${ZOOM_SDK_KEY:-}
       ZOOM_SDK_SECRET: ${ZOOM_SDK_SECRET:-}
-      ZOOM_MEETING_NUMBER: ${ZOOM_MEETING_NUMBER:-}
-      ZOOM_PASSCODE: ${ZOOM_PASSCODE:-}
-      ZOOM_BOT_NAME: ${ZOOM_BOT_NAME:-}
-      ZOOM_ZAK: ${ZOOM_ZAK:-}
-    depends_on:
-      - meetdo
 
 volumes:
   meetdo-data:
