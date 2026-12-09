@@ -92,7 +92,7 @@ function HostTicket() {
           <span id="host-title" className="display block text-3xl" style={{ fontStretch: '100%' }}>
             Host an event
           </span>
-          <span className="block text-ink-2">Live nominations, Q&amp;A and polls. Free, no account needed.</span>
+          <span className="block text-ink-2">Live nominations, Q&amp;A, polls and quizzes. Free, no account needed.</span>
         </span>
         <Ticket size={32} strokeWidth={2} aria-hidden className="shrink-0" />
       </button>
@@ -204,7 +204,7 @@ export function Home() {
         <HostTicket />
         <MyEvents />
       </main>
-      <footer className="perf px-5 py-4 text-sm text-ink-2">
+      <footer className="perf px-5 py-4 text-center text-sm text-ink-2">
         meetdo is open source for non-commercial use.{' '}
         <a href="https://github.com/kaitzekos/meetdo" className="font-bold text-ink underline">
           Source and license

@@ -24,6 +24,8 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   }
   const text = await res.text();
   const data = text ? safeJson(text) : null;
+  // Anything that is not JSON (an HTML error page, a proxy reaching some other app) is never shown as the message.
+  if (data === undefined) throw new ApiError(res.status, 'The meetdo server sent an unexpected reply. Check that it is running and try again.');
   if (!res.ok) {
     const message = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
     throw new ApiError(res.status, message);
@@ -35,7 +37,7 @@ function safeJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    return { error: text };
+    return undefined;
   }
 }
 
