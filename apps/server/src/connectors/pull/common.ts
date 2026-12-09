@@ -35,6 +35,18 @@ export interface DriverHandle {
   stop(): void;
 }
 
+/**
+ * Result of a "Test connection": `detail` is a plain sentence the operator reads.
+ * `ok: null` means the details could not be tested without side effects (or before the event starts).
+ */
+export interface CheckResult {
+  ok: boolean | null;
+  detail: string;
+}
+
+/** A connection test gives up after this long, so the button never hangs. */
+export const CHECK_TIMEOUT_MS = 10_000;
+
 /** Exponential backoff with jitter: 50-100% of min(max, base * 2^attempt). */
 export function backoffMs(attempt: number, random: () => number = Math.random, base = 1_000, max = 60_000): number {
   return Math.round(Math.min(max, base * 2 ** attempt) * (0.5 + random() / 2));

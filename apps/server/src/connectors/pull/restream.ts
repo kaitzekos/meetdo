@@ -1,5 +1,5 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, drop, errText, fit, parseJson, secs, str, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
+import { backoffMs, CHECK_TIMEOUT_MS, drop, errText, fit, parseJson, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
 
 /**
  * Restream's read-only chat WebSocket, which merges the chats of every channel the Restream account streams to.
@@ -14,6 +14,7 @@ export interface RestreamConfig {
 
 const WS_URL = 'wss://chat.api.restream.io/ws';
 const TOKEN_URL = 'https://api.restream.io/oauth/token';
+const PROFILE_URL = 'https://api.restream.io/v2/user/profile';
 /** Restream sends a heartbeat about every 45 s and says to reconnect after 60 s without one. */
 const SILENCE_MS = 60_000;
 
@@ -76,6 +77,37 @@ export function mapRestreamEvent(frame: RestreamFrame, now: number): NormalizedC
 }
 
 class Fatal extends Error {}
+
+/**
+ * Tests the access token against the profile endpoint. It never refreshes: a refresh replaces the stored
+ * refresh token, which would break the saved source.
+ */
+export async function checkRestream(cfg: RestreamConfig, deps: Deps): Promise<CheckResult> {
+  const accessToken = str(cfg.accessToken);
+  const canRefresh = Boolean(str(cfg.refreshToken) && str(cfg.clientId) && str(cfg.clientSecret));
+  if (!accessToken && !canRefresh) {
+    return { ok: false, detail: 'Add a Restream access token (or a refresh token with your app’s client ID and secret).' };
+  }
+  const later = 'meetdo renews it with the refresh token when the source starts.';
+  if (!accessToken) return { ok: null, detail: `Testing would use up the refresh token, so it was not tested; ${later}` };
+  try {
+    const res = await deps.fetch(PROFILE_URL, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    if (res.ok) {
+      const name = str(((await res.json().catch(() => ({}))) as { username?: string }).username);
+      return { ok: true, detail: `The access token works${name ? ` for ${name}` : ''}.` };
+    }
+    // A chat.read-only token may not read the profile; 403 still proves Restream accepted it.
+    if (res.status === 403) return { ok: true, detail: 'Restream accepted the access token.' };
+    if (res.status === 401) {
+      return canRefresh
+        ? { ok: null, detail: `The access token has expired; ${later}` }
+        : { ok: false, detail: 'Restream rejected the access token (it lasts one hour). Add the refresh token and app details so meetdo can renew it.' };
+    }
+    return { ok: false, detail: `Restream answered HTTP ${res.status}.` };
+  } catch (err) {
+    return { ok: false, detail: `Can't reach Restream (${errText(err)}).` };
+  }
+}
 
 export function runRestream(cfg: RestreamConfig, sink: Sink, deps: Deps): DriverHandle {
   let accessToken = str(cfg.accessToken);

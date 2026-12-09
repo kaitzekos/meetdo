@@ -266,3 +266,22 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener('abort', done);
   });
 }
+
+/** "Test connection": reads the live video's status with the Page token. */
+export async function checkFacebook(cfg: Partial<FacebookLiveConfig>, fetchFn: typeof fetch): Promise<{ ok: boolean; detail: string }> {
+  const token = str(cfg.pageAccessToken);
+  const videoId = str(cfg.liveVideoId);
+  if (!token || !videoId) return { ok: false, detail: 'Fill in the Page access token and the live video id.' };
+  try {
+    const qs = new URLSearchParams({ access_token: token, fields: 'status,title' });
+    const res = await fetchFn(`${GRAPH}/${encodeURIComponent(videoId)}?${qs}`, { signal: AbortSignal.timeout(10_000) });
+    const body = (await res.json().catch(() => ({}))) as { status?: string };
+    if (!res.ok) return { ok: false, detail: classifyFacebookError(res.status, body).message };
+    const status = str(body.status)?.toUpperCase();
+    if (status === 'LIVE') return { ok: true, detail: 'The token works and the video is live.' };
+    if (status === 'VOD' || status === 'LIVE_STOPPED') return { ok: false, detail: 'This live video has ended; there are no new comments to read.' };
+    return { ok: true, detail: `The token works. The video is not live yet${status ? ` (${status.toLowerCase().replace(/_/g, ' ')})` : ''}.` };
+  } catch (err) {
+    return { ok: false, detail: `Can't reach Facebook (${err instanceof Error ? err.message : 'network error'}).` };
+  }
+}

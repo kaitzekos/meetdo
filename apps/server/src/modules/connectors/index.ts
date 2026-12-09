@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { ingestBatchSchema, connectorKinds } from '@meetdo/shared';
+import { ingestBatchSchema, connectorKinds, missingConnectorFields, type ConnectorKind } from '@meetdo/shared';
 import { connectors } from '../../db/schema';
 import type { AppContext } from '../../context';
 import {
@@ -14,7 +14,10 @@ import {
   setStatus,
   updateConnector,
 } from '../../connectors/service';
+import { checkPush, checkZoomPush } from '../../connectors/check';
 import { parseChatLog } from '../../connectors/import';
+import type { CheckResult } from '../../connectors/pull/common';
+import type { ConnectorRow } from '../../connectors/service';
 import { mapZoomChatEvent, urlValidationResponse, verifyZoomSignature, type ZoomWebhookConfig } from '../../connectors/zoomWebhook';
 import { registerZoomRtmsHook, stopRtmsStreams } from '../../connectors/zoomRtmsHook';
 import { getEvent, roleFor } from '../../events/service';
@@ -26,6 +29,8 @@ import type { MeetdoModule } from '../types';
 export interface PullConnectorDriver {
   kind: string;
   start(ctx: AppContext, connectorId: string, eventId: string, config: Record<string, unknown>): { stop(): void };
+  /** "Test connection": one cheap call that says whether these details will work, without starting the driver. */
+  check?(ctx: AppContext, config: Record<string, unknown>): Promise<CheckResult>;
 }
 const drivers = new Map<string, PullConnectorDriver>();
 const running = new Map<string, { stop(): void }>();
@@ -51,6 +56,23 @@ const createBody = z.object({
   config: z.record(z.string(), z.unknown()).default({}),
 });
 
+const checkBody = z.object({
+  kind: z.enum(connectorKinds),
+  config: z.record(z.string(), z.unknown()).default({}),
+  /** The address the dashboard shows for webhooks (its own origin); PUBLIC_URL wins when set. */
+  origin: z.string().max(300).optional(),
+});
+const savedCheckBody = checkBody.pick({ origin: true }).default({});
+
+function runCheck(ctx: AppContext, kind: ConnectorKind, config: Record<string, unknown>, origin: string | undefined, row: ConnectorRow | null): Promise<CheckResult> {
+  const driver = drivers.get(kind);
+  if (driver?.check) return driver.check(ctx, config);
+  if (kind === 'zoom-webhook' || kind === 'zoom-rtms') return Promise.resolve(checkZoomPush(kind, config, ctx.config.publicUrl ?? origin ?? null, row, ctx.now()));
+  return Promise.resolve(checkPush(row, ctx.now()));
+}
+
+const checkLimit = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
+
 export const connectorsModule: MeetdoModule = {
   name: 'connectors',
   start(ctx) {
@@ -70,9 +92,23 @@ export const connectorsModule: MeetdoModule = {
     app.post<{ Params: { id: string } }>('/api/events/:id/connectors', async (req) => {
       requireStaff(ctx, req, req.params.id);
       const b = createBody.parse(req.body);
+      const missing = missingConnectorFields(b.kind, b.config);
+      if (missing.length) throw new HttpError(400, `This source is missing required details: ${missing.map((g) => g.join(' or ')).join(', ')}.`);
       const created = createConnector(ctx, req.params.id, b.kind, b.label, b.config);
       syncDriver(ctx, created.connector.id);
       return created;
+    });
+    app.post<{ Params: { id: string } }>('/api/events/:id/connectors/check', checkLimit, async (req) => {
+      requireStaff(ctx, req, req.params.id);
+      const b = checkBody.parse(req.body);
+      return runCheck(ctx, b.kind, b.config, b.origin, null);
+    });
+    app.post<{ Params: { cid: string } }>('/api/connectors/:cid/check', checkLimit, async (req) => {
+      const row = getConnector(ctx, req.params.cid);
+      if (!row) throw new HttpError(404, 'Connector not found');
+      requireStaff(ctx, req, row.eventId);
+      const b = savedCheckBody.parse(req.body ?? {});
+      return runCheck(ctx, row.kind as ConnectorKind, readConfig(ctx, row), b.origin, row);
     });
     app.patch<{ Params: { cid: string } }>('/api/connectors/:cid', async (req) => {
       const row = getConnector(ctx, req.params.cid);

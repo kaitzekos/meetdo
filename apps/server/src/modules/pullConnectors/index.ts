@@ -1,9 +1,9 @@
 import type { AppContext } from '../../context';
 import { defaultDeps, errText, type Deps, type DriverHandle, type Sink } from '../../connectors/pull/common';
-import { runDiscord } from '../../connectors/pull/discord';
-import { runRestream } from '../../connectors/pull/restream';
-import { runTwitch } from '../../connectors/pull/twitch';
-import { runYouTube } from '../../connectors/pull/youtube';
+import { checkDiscord, runDiscord } from '../../connectors/pull/discord';
+import { checkRestream, runRestream } from '../../connectors/pull/restream';
+import { checkTwitch, runTwitch } from '../../connectors/pull/twitch';
+import { checkYouTube, runYouTube } from '../../connectors/pull/youtube';
 import { setStatus, updateConnector } from '../../connectors/service';
 import { ingestMessages } from '../../ingest/service';
 import { registerPullDriver } from '../connectors';
@@ -44,9 +44,9 @@ export function wire<C>(run: (cfg: C, sink: Sink, deps: Deps) => DriverHandle, d
 export const pullConnectorsModule: MeetdoModule = {
   name: 'pullConnectors',
   start() {
-    registerPullDriver({ kind: 'youtube', start: wire(runYouTube) });
-    registerPullDriver({ kind: 'twitch', start: wire(runTwitch) });
-    registerPullDriver({ kind: 'discord', start: wire(runDiscord) });
-    registerPullDriver({ kind: 'restream', start: wire(runRestream) });
+    registerPullDriver({ kind: 'youtube', start: wire(runYouTube), check: (_ctx, cfg) => checkYouTube(cfg, defaultDeps) });
+    registerPullDriver({ kind: 'twitch', start: wire(runTwitch), check: (_ctx, cfg) => checkTwitch(cfg, defaultDeps) });
+    registerPullDriver({ kind: 'discord', start: wire(runDiscord), check: (_ctx, cfg) => checkDiscord(cfg, defaultDeps) });
+    registerPullDriver({ kind: 'restream', start: wire(runRestream), check: (_ctx, cfg) => checkRestream(cfg, defaultDeps) });
   },
 };

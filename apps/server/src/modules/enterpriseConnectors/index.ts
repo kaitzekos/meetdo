@@ -1,8 +1,8 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../../context';
 import { getConnector, setStatus, updateConnector } from '../../connectors/service';
-import { abortableSleep, runFacebookLive, type FacebookLiveConfig } from '../../connectors/facebookLive';
-import { TeamsSession, teamsConfigProblem, type TeamsGraphConfig, type TeamsNotification } from '../../connectors/teamsGraph';
+import { abortableSleep, checkFacebook, runFacebookLive, type FacebookLiveConfig } from '../../connectors/facebookLive';
+import { checkTeams, TeamsSession, teamsConfigProblem, type TeamsGraphConfig, type TeamsNotification } from '../../connectors/teamsGraph';
 import { HttpError } from '../../http/auth';
 import { ingestMessages } from '../../ingest/service';
 import { registerPullDriver, type PullConnectorDriver } from '../connectors';
@@ -18,6 +18,7 @@ const receive = (ctx: AppContext, connectorId: string, eventId: string) => (mess
 
 export const teamsDriver: PullConnectorDriver = {
   kind: 'teams-graph',
+  check: (ctx, config) => checkTeams(config as Partial<TeamsGraphConfig>, ctx.config.publicUrl, (input, init) => fetch(input, init)),
   start(ctx, connectorId, eventId, config) {
     const cfg = config as unknown as TeamsGraphConfig;
     const problem = teamsConfigProblem(cfg, ctx.config.publicUrl);
@@ -52,6 +53,7 @@ export const teamsDriver: PullConnectorDriver = {
 
 export const facebookDriver: PullConnectorDriver = {
   kind: 'facebook',
+  check: (_ctx, config) => checkFacebook(config as Partial<FacebookLiveConfig>, (input, init) => fetch(input, init)),
   start(ctx, connectorId, eventId, config) {
     const cfg = config as unknown as FacebookLiveConfig;
     if (!cfg.pageAccessToken?.trim() || !cfg.liveVideoId?.trim()) {

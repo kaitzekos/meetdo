@@ -1,5 +1,5 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, drop, errText, fit, parseJson, secs, str, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
+import { backoffMs, CHECK_TIMEOUT_MS, drop, errText, fit, parseJson, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
 
 /** Twitch chat via EventSub over WebSocket, subscribed to channel.chat.message v1. */
 export interface TwitchConfig {
@@ -59,10 +59,61 @@ export function revocationDetail(status: string | undefined): string {
 
 class Fatal extends Error {}
 
-export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHandle {
+const twitchHeaders = (cfg: TwitchConfig) => ({
+  'Client-Id': str(cfg.clientId)!,
+  Authorization: `Bearer ${str(cfg.userAccessToken)}`,
+  'Content-Type': 'application/json',
+});
+
+/** Checks the token's client, scope and user. Throws Fatal for problems the operator must fix. */
+async function validateTwitchToken(cfg: TwitchConfig, deps: Deps, signal?: AbortSignal): Promise<string> {
   const clientId = str(cfg.clientId);
-  const token = str(cfg.userAccessToken);
+  const res = await deps.fetch(VALIDATE_URL, { headers: { Authorization: `OAuth ${str(cfg.userAccessToken)}` }, signal });
+  if (res.status === 401) throw new Fatal(BAD_TOKEN);
+  if (!res.ok) throw new Error(`token check failed (HTTP ${res.status})`);
+  const v = (await res.json()) as { client_id?: string; user_id?: string; scopes?: string[] };
+  if (clientId && v.client_id && v.client_id !== clientId) throw new Fatal('This Twitch token was made for a different Client ID. Use the Client ID of the app that issued it.');
+  if (!v.scopes?.includes('user:read:chat')) throw new Fatal('The Twitch token is missing the user:read:chat scope. Generate a new one that includes it.');
+  if (cfg.botUserId && str(cfg.botUserId) !== v.user_id) throw new Fatal('The Twitch token belongs to a different user than the bot user ID. Clear the bot user ID or use that user’s token.');
+  return v.user_id!;
+}
+
+async function resolveTwitchIds(cfg: TwitchConfig, deps: Deps, signal?: AbortSignal) {
   const login = str(cfg.broadcasterLogin)?.replace(/^@/, '').toLowerCase();
+  const user = await validateTwitchToken(cfg, deps, signal);
+  let broadcaster = str(cfg.broadcasterId);
+  let channel = login ?? broadcaster!;
+  if (!broadcaster) {
+    const res = await deps.fetch(`${HELIX}/users?login=${encodeURIComponent(login!)}`, { headers: twitchHeaders(cfg), signal });
+    if (res.status === 401) throw new Fatal(BAD_TOKEN);
+    if (!res.ok) throw new Error(`channel lookup failed (HTTP ${res.status})`);
+    const found = ((await res.json()) as { data?: { id?: string; login?: string }[] }).data?.[0];
+    if (!found?.id) throw new Fatal(`No Twitch channel named "${login}". Check the channel name.`);
+    broadcaster = found.id;
+    channel = found.login ?? channel;
+  }
+  return { user, broadcaster, channel };
+}
+
+function twitchConfigProblem(cfg: TwitchConfig): string | undefined {
+  if (!str(cfg.clientId) || !str(cfg.userAccessToken)) return 'Add the Twitch Client ID and a user access token.';
+  if (!str(cfg.broadcasterLogin) && !str(cfg.broadcasterId)) return 'Add the Twitch channel name (or broadcaster ID) to read.';
+  return undefined;
+}
+
+/** Validates the token and finds the channel, without subscribing. */
+export async function checkTwitch(cfg: TwitchConfig, deps: Deps): Promise<CheckResult> {
+  const problem = twitchConfigProblem(cfg);
+  if (problem) return { ok: false, detail: problem };
+  try {
+    const ids = await resolveTwitchIds(cfg, deps, AbortSignal.timeout(CHECK_TIMEOUT_MS));
+    return { ok: true, detail: `The token works and can read chat for ${ids.channel}.` };
+  } catch (err) {
+    return { ok: false, detail: err instanceof Fatal ? err.message : `Can't reach Twitch (${errText(err)}).` };
+  }
+}
+
+export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHandle {
   let stopped = false;
   let active: SocketLike | null = null;
   const sockets = new Set<SocketLike>();
@@ -104,34 +155,10 @@ export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHand
     later(ms, () => void connect());
   };
 
-  const headers = () => ({ 'Client-Id': clientId!, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
+  const headers = () => twitchHeaders(cfg);
 
-  async function validate() {
-    const res = await deps.fetch(VALIDATE_URL, { headers: { Authorization: `OAuth ${token}` } });
-    if (res.status === 401) throw new Fatal(BAD_TOKEN);
-    if (!res.ok) throw new Error(`token check failed (HTTP ${res.status})`);
-    const v = (await res.json()) as { client_id?: string; user_id?: string; scopes?: string[] };
-    if (clientId && v.client_id && v.client_id !== clientId) throw new Fatal('This Twitch token was made for a different Client ID. Use the Client ID of the app that issued it.');
-    if (!v.scopes?.includes('user:read:chat')) throw new Fatal('The Twitch token is missing the user:read:chat scope. Generate a new one that includes it.');
-    if (cfg.botUserId && str(cfg.botUserId) !== v.user_id) throw new Fatal('The Twitch token belongs to a different user than the bot user ID. Clear the bot user ID or use that user’s token.');
-    return v.user_id!;
-  }
-
-  async function resolveIds() {
-    const user = await validate();
-    let broadcaster = str(cfg.broadcasterId);
-    let channel = login ?? broadcaster!;
-    if (!broadcaster) {
-      const res = await deps.fetch(`${HELIX}/users?login=${encodeURIComponent(login!)}`, { headers: headers() });
-      if (res.status === 401) throw new Fatal(BAD_TOKEN);
-      if (!res.ok) throw new Error(`channel lookup failed (HTTP ${res.status})`);
-      const found = ((await res.json()) as { data?: { id?: string; login?: string }[] }).data?.[0];
-      if (!found?.id) throw new Fatal(`No Twitch channel named "${login}". Check the channel name.`);
-      broadcaster = found.id;
-      channel = found.login ?? channel;
-    }
-    return { user, broadcaster, channel };
-  }
+  const validate = () => validateTwitchToken(cfg, deps);
+  const resolveIds = () => resolveTwitchIds(cfg, deps);
 
   async function subscribe(sessionId: string) {
     const res = await deps.fetch(`${HELIX}/eventsub/subscriptions`, {
@@ -230,8 +257,8 @@ export function runTwitch(cfg: TwitchConfig, sink: Sink, deps: Deps): DriverHand
     });
   }, REVALIDATE_MS);
 
-  if (!clientId || !token) fail('Add the Twitch Client ID and a user access token.');
-  else if (!login && !str(cfg.broadcasterId)) fail('Add the Twitch channel name (or broadcaster ID) to read.');
+  const problem = twitchConfigProblem(cfg);
+  if (problem) fail(problem);
   else void connect();
   return { stop };
 }

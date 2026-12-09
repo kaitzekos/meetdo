@@ -1,5 +1,5 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, drop, errText, fit, parseJson, secs, str, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
+import { backoffMs, CHECK_TIMEOUT_MS, drop, errText, fit, parseJson, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink, type SocketLike } from './common';
 
 /** One Discord text channel via Gateway v10. */
 export interface DiscordConfig {
@@ -48,6 +48,38 @@ export function mapDiscordMessage(d: DiscordMessage, channelId: string, now: num
     text,
     sentAt: Number.isFinite(ts) ? ts : now,
   });
+}
+
+const NO_CHANNEL = 'The bot cannot see that channel. Invite it to the server and give it View Channel and Read Message History there.';
+/** Application flags that mean Message Content Intent is on (verified or unverified bots). */
+const MESSAGE_CONTENT_FLAGS = (1 << 18) | (1 << 19);
+
+async function lookupChannel(token: string, channelId: string, deps: Deps, signal?: AbortSignal): Promise<{ name?: string; problem?: string }> {
+  const res = await deps.fetch(`${API}/channels/${encodeURIComponent(channelId)}`, { headers: { Authorization: `Bot ${token}` }, signal });
+  if (res.status === 401) return { problem: FATAL_CLOSE[4004] };
+  if (res.status === 403 || res.status === 404) return { problem: NO_CHANNEL };
+  if (!res.ok) return {};
+  return { name: str(((await res.json()) as { name?: string }).name) };
+}
+
+/** Checks the token, that the bot sees the channel, and that Message Content Intent is on. */
+export async function checkDiscord(cfg: DiscordConfig, deps: Deps): Promise<CheckResult> {
+  const token = str(cfg.botToken);
+  const channelId = str(cfg.channelId);
+  if (!token || !channelId) return { ok: false, detail: 'Add the Discord bot token and the channel ID.' };
+  const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS);
+  try {
+    const found = await lookupChannel(token, channelId, deps, signal);
+    if (found.problem) return { ok: false, detail: found.problem };
+    const app = await deps.fetch(`${API}/applications/@me`, { headers: { Authorization: `Bot ${token}` }, signal });
+    if (app.ok) {
+      const flags = Number(((await app.json()) as { flags?: number }).flags) || 0;
+      if (!(flags & MESSAGE_CONTENT_FLAGS)) return { ok: false, detail: FATAL_CLOSE[4014]! };
+    }
+    return { ok: true, detail: `The bot can read ${found.name ? `#${found.name}` : 'that channel'}.` };
+  } catch (err) {
+    return { ok: false, detail: `Can't reach Discord (${errText(err)}).` };
+  }
 }
 
 export function runDiscord(cfg: DiscordConfig, sink: Sink, deps: Deps): DriverHandle {
@@ -159,13 +191,10 @@ export function runDiscord(cfg: DiscordConfig, sink: Sink, deps: Deps): DriverHa
   /** One REST call up front turns a wrong token or channel into a clear message. */
   async function start() {
     try {
-      const res = await deps.fetch(`${API}/channels/${encodeURIComponent(channelId!)}`, { headers: { Authorization: `Bot ${token}` } });
+      const found = await lookupChannel(token!, channelId!, deps);
       if (stopped) return;
-      if (res.status === 401) return fail(FATAL_CLOSE[4004]!);
-      if (res.status === 403 || res.status === 404) {
-        return fail('The bot cannot see that channel. Invite it to the server and give it View Channel and Read Message History there.');
-      }
-      if (res.ok) channelName = str(((await res.json()) as { name?: string }).name) ?? channelName;
+      if (found.problem) return fail(found.problem);
+      channelName = found.name ?? channelName;
     } catch (err) {
       if (stopped) return;
       return reconnectStart(`Can't reach Discord (${errText(err)})`);

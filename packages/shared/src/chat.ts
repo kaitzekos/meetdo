@@ -34,3 +34,25 @@ export type NormalizedChatMessage = z.infer<typeof normalizedChatMessageSchema>;
 export const ingestBatchSchema = z.object({
   messages: z.array(normalizedChatMessageSchema).min(1).max(1000),
 });
+
+/**
+ * Config fields a source cannot work without. Each entry is a group: one of its fields must be filled in.
+ * Kinds that are not listed need no config (they receive chat pushed by the extension, a bot or a script).
+ */
+export const connectorRequirements: Partial<Record<ConnectorKind, string[][]>> = {
+  'zoom-webhook': [['secretToken']],
+  'zoom-rtms': [['clientId'], ['clientSecret'], ['secretToken']],
+  youtube: [['videoId', 'liveChatId'], ['apiKey', 'oauthToken']],
+  twitch: [['broadcasterLogin', 'broadcasterId'], ['clientId'], ['userAccessToken']],
+  discord: [['botToken'], ['channelId']],
+  restream: [['accessToken', 'refreshToken']],
+  'teams-graph': [['tenantId'], ['clientId'], ['clientSecret'], ['chatId']],
+  facebook: [['pageAccessToken'], ['liveVideoId']],
+};
+
+const filled = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null);
+
+/** The requirement groups this config leaves empty. */
+export function missingConnectorFields(kind: ConnectorKind, config: Record<string, unknown>): string[][] {
+  return (connectorRequirements[kind] ?? []).filter((group) => !group.some((key) => filled(config[key])));
+}

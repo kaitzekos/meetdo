@@ -1,5 +1,5 @@
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { backoffMs, delay, errText, fit, secs, str, type Deps, type DriverHandle, type Sink } from './common';
+import { backoffMs, CHECK_TIMEOUT_MS, delay, errText, fit, secs, str, type CheckResult, type Deps, type DriverHandle, type Sink } from './common';
 
 /**
  * YouTube Live chat by polling liveChatMessages.list.
@@ -122,6 +122,54 @@ export function classifyYouTubeError(httpStatus: number, body: unknown): YouTube
   return { kind: 'stop', status: 'error', detail: `YouTube error: ${message}` };
 }
 
+function readConfig(cfg: YouTubeConfig) {
+  const apiKey = str(cfg.apiKey);
+  const oauthToken = str(cfg.oauthToken);
+  const fixedChatId = str(cfg.liveChatId);
+  const videoInput = str(cfg.videoId);
+  const videoId = videoInput ? parseVideoId(videoInput) : undefined;
+  let problem: string | undefined;
+  if (!apiKey && !oauthToken) problem = 'Add a YouTube API key (or an OAuth token for private chats).';
+  else if (!fixedChatId && !videoId) problem = videoInput ? `"${videoInput}" is not a YouTube video ID or link.` : 'Add the video ID or link of the live stream.';
+  return { apiKey, oauthToken, fixedChatId, videoId, problem };
+}
+
+function youtubeGet(apiKey: string | undefined, oauthToken: string | undefined, deps: Deps, signal?: AbortSignal) {
+  return async (path: string, params: Record<string, string | undefined>) => {
+    const url = new URL(API + path);
+    for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
+    if (!oauthToken) url.searchParams.set('key', apiKey!);
+    const res = await deps.fetch(url, { headers: oauthToken ? { Authorization: `Bearer ${oauthToken}` } : {}, signal });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ok: res.ok, status: res.status, body };
+  };
+}
+
+/** One lookup (1 quota unit, or 5 with a fixed chat ID) to tell the operator whether these details will work. */
+export async function checkYouTube(cfg: YouTubeConfig, deps: Deps): Promise<CheckResult> {
+  const { apiKey, oauthToken, fixedChatId, videoId, problem } = readConfig(cfg);
+  if (problem) return { ok: false, detail: problem };
+  const get = youtubeGet(apiKey, oauthToken, deps, AbortSignal.timeout(CHECK_TIMEOUT_MS));
+  try {
+    const res = fixedChatId
+      ? await get('/liveChat/messages', { liveChatId: fixedChatId, part: 'id', maxResults: '1' })
+      : await get('/videos', { part: 'liveStreamingDetails', id: videoId });
+    if (!res.ok) {
+      const action = classifyYouTubeError(res.status, res.body);
+      if (action.kind === 'stop' || action.kind === 'retry') return { ok: false, detail: action.detail };
+      return { ok: false, detail: 'YouTube cannot find that live chat ID. Check it, or use the video ID instead.' };
+    }
+    if (fixedChatId) return { ok: true, detail: 'The key works and that live chat is open.' };
+    const item = (res.body.items as { liveStreamingDetails?: { activeLiveChatId?: string; actualEndTime?: string } }[] | undefined)?.[0];
+    if (!item) return { ok: false, detail: `No YouTube video with ID ${videoId}. Check the video ID or link.` };
+    if (str(item.liveStreamingDetails?.activeLiveChatId)) return { ok: true, detail: 'The key works and the stream’s live chat is open.' };
+    if (item.liveStreamingDetails?.actualEndTime) return { ok: false, detail: 'This YouTube stream has ended; there is no live chat to read.' };
+    return { ok: true, detail: 'The key works. The stream is not live yet; meetdo will wait for it and start reading when it goes live.' };
+  } catch (err) {
+    return { ok: false, detail: `Can't reach YouTube (${errText(err)}).` };
+  }
+}
+
 export function runYouTube(cfg: YouTubeConfig, sink: Sink, deps: Deps): DriverHandle {
   const ac = new AbortController();
   loop(cfg, sink, deps, ac.signal).catch((err) => {
@@ -131,26 +179,10 @@ export function runYouTube(cfg: YouTubeConfig, sink: Sink, deps: Deps): DriverHa
 }
 
 async function loop(cfg: YouTubeConfig, sink: Sink, deps: Deps, signal: AbortSignal) {
-  const apiKey = str(cfg.apiKey);
-  const oauthToken = str(cfg.oauthToken);
-  const fixedChatId = str(cfg.liveChatId);
-  const videoInput = str(cfg.videoId);
-  const videoId = videoInput ? parseVideoId(videoInput) : undefined;
+  const { apiKey, oauthToken, fixedChatId, videoId, problem } = readConfig(cfg);
   const minPollMs = Math.max(1, Number(cfg.pollSeconds) || 5) * 1000;
-
-  if (!apiKey && !oauthToken) return sink.status('error', 'Add a YouTube API key (or an OAuth token for private chats).');
-  if (!fixedChatId && !videoId) {
-    return sink.status('error', videoInput ? `"${videoInput}" is not a YouTube video ID or link.` : 'Add the video ID or link of the live stream.');
-  }
-
-  const get = async (path: string, params: Record<string, string | undefined>) => {
-    const url = new URL(API + path);
-    for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
-    if (!oauthToken) url.searchParams.set('key', apiKey!);
-    const res = await deps.fetch(url, { headers: oauthToken ? { Authorization: `Bearer ${oauthToken}` } : {}, signal });
-    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    return { ok: res.ok, status: res.status, body };
-  };
+  if (problem) return sink.status('error', problem);
+  const get = youtubeGet(apiKey, oauthToken, deps, signal);
 
   let chatId = fixedChatId;
   let pageToken: string | undefined;

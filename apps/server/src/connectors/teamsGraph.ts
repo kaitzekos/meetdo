@@ -324,6 +324,11 @@ export class TeamsSession {
     this.timer.unref?.();
   }
 
+  /** Signs in and reads one message of the chat, for "Test connection". Throws what graph() throws. */
+  async probe(): Promise<void> {
+    await this.graph('GET', `/chats/${encodeURIComponent(this.cfg.chatId.trim())}/messages?$top=1`);
+  }
+
   private async accessToken(): Promise<string> {
     if (this.token && this.token.expiresAt - 60_000 > this.deps.now()) return this.token.value;
     const res = await this.deps.fetch(`https://login.microsoftonline.com/${encodeURIComponent(this.cfg.tenantId.trim())}/oauth2/v2.0/token`, {
@@ -373,4 +378,18 @@ export function describeGraphError(err: unknown, hookBase: string): string {
   if (err.status === 400 && /validat/i.test(err.message))
     return `Microsoft could not validate ${hookBase} (${err.message}). Check that PUBLIC_URL is this server's public https address.`;
   return `Microsoft Graph error ${err.status}: ${err.message}`;
+}
+
+/** "Test connection": config shape, Microsoft sign-in, then one read of the chat (which needs the protected API approval). */
+export async function checkTeams(cfg: Partial<TeamsGraphConfig>, publicUrl: string | null, fetchFn: typeof fetch): Promise<{ ok: boolean; detail: string }> {
+  const problem = teamsConfigProblem(cfg, publicUrl);
+  if (problem) return { ok: false, detail: problem };
+  const hookBase = `${publicUrl}/hooks/teams`;
+  const session = new TeamsSession(cfg as TeamsGraphConfig, hookBase, { fetch: fetchFn, now: Date.now, save() {}, status() {}, ingest() {} });
+  try {
+    await session.probe();
+    return { ok: true, detail: 'Signed in to Microsoft and read this meeting chat.' };
+  } catch (err) {
+    return { ok: false, detail: describeGraphError(err, hookBase) };
+  }
 }
