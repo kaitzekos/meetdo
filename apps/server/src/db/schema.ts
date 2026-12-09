@@ -90,7 +90,7 @@ export const quizzes = sqliteTable('quizzes', {
   id: id(),
   eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
-  state: text('state', { enum: ['draft', 'lobby', 'question', 'reveal', 'finished'] }).notNull().default('draft'),
+  state: text('state', { enum: ['draft', 'lobby', 'question', 'reveal', 'leaderboard', 'finished'] }).notNull().default('draft'),
   currentIndex: integer('current_index').notNull().default(-1),
   questionStartedAt: integer('question_started_at'),
   createdAt: createdAt(),
@@ -104,6 +104,7 @@ export const quizQuestions = sqliteTable('quiz_questions', {
   options: text('options').notNull(),
   correctIndex: integer('correct_index').notNull(),
   timeLimitS: integer('time_limit_s').notNull().default(20),
+  multiplier: integer('multiplier').notNull().default(1),
   position: integer('position').notNull(),
 });
 
@@ -125,6 +126,8 @@ export const quizAnswers = sqliteTable(
     deviceId: text('device_id').notNull(),
     option: integer('option').notNull(),
     answeredAt: integer('answered_at').notNull(),
+    /** Time from question start to this answer; breaks score ties. */
+    elapsedMs: integer('elapsed_ms').notNull().default(0),
     points: integer('points').notNull(),
   },
   (t) => [primaryKey({ columns: [t.questionId, t.deviceId] })],

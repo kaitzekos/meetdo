@@ -15,6 +15,13 @@
       "when": 1796815948172,
       "tag": "0001_noisy_cerebro",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796816465322,
+      "tag": "0002_tranquil_red_skull",
+      "breakpoints": true
     }
   ]
 }

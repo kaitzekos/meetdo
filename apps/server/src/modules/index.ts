@@ -7,6 +7,7 @@ import { nominationsModule } from './nominations';
 import { pollsModule } from './polls';
 import { pullConnectorsModule } from './pullConnectors';
 import { qaModule } from './qa';
+import { quizModule } from './quiz';
 import type { MeetdoModule } from './types';
 
 /**
@@ -22,6 +23,7 @@ export const modules: MeetdoModule[] = [
   aiModule,
   qaModule,
   pollsModule,
+  quizModule,
   nominationsModule,
   analyticsModule,
 ];
