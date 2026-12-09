@@ -41,4 +41,8 @@ export const statusText: Record<string, string> = {
   receiving: 'Receiving',
   quiet: 'Quiet',
   error: 'Needs attention',
+  starting: 'Sending the bot',
+  joining: 'Joining',
+  waiting: 'Waiting to be let in',
+  left: 'Left the meeting',
 };

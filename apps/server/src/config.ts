@@ -42,6 +42,15 @@ export function trustProxy(value: string | undefined): boolean | string[] | ((ad
   return list;
 }
 
+/** BOT_RUNNER: where meeting bots run. off (default), worker (a meetdo bot worker at BOT_WORKER_URL) or fly (Fly Machines). */
+export function botRunner(value: string | undefined): 'off' | 'worker' | 'fly' {
+  const v = value?.trim() || 'off';
+  if (v === 'off' || v === 'worker' || v === 'fly') return v;
+  throw new Error(`BOT_RUNNER: "${v}" must be off, worker or fly`);
+}
+
+const publicUrl = process.env.PUBLIC_URL?.replace(/\/$/, '') ?? null;
+
 export const config = {
   port: int(process.env.PORT, 3000),
   host: process.env.HOST ?? '0.0.0.0',
@@ -50,7 +59,7 @@ export const config = {
   appSecret: loadSecret(),
   createPassword: process.env.CREATE_PASSWORD || null,
   eventTtlDays: int(process.env.EVENT_TTL_DAYS, 30),
-  publicUrl: process.env.PUBLIC_URL?.replace(/\/$/, '') ?? null,
+  publicUrl,
   /** The dashboard's "Share publicly" button (a Cloudflare quick tunnel). Off when PUBLIC_URL is set or PUBLIC_SHARE=off. */
   shareEnabled: !process.env.PUBLIC_URL && process.env.PUBLIC_SHARE !== 'off',
   anthropicModel: process.env.ANTHROPIC_MODEL ?? 'claude-opus-5-5',
@@ -58,5 +67,20 @@ export const config = {
   webDist: process.env.WEB_DIST ?? path.resolve(import.meta.dirname, '../../web/dist'),
   trustProxy: trustProxy(process.env.TRUST_PROXY),
   isProduction: process.env.NODE_ENV === 'production',
+  botRunner: botRunner(process.env.BOT_RUNNER),
+  botWorkerUrl: process.env.BOT_WORKER_URL?.replace(/\/+$/, '') || null,
+  botWorkerSecret: process.env.BOT_WORKER_SECRET || null,
+  /** Bots that may be in meetings at once, across all events. */
+  maxBots: int(process.env.MAX_BOTS, 2),
+  /**
+   * The address bots use to send chat back (inside Docker Compose, http://meetdo:3000). When neither this nor
+   * PUBLIC_URL is set, bots use http://127.0.0.1 with the port meetdo really listens on (see botCallbackBase),
+   * which can differ from PORT when another app already holds it.
+   */
+  botCallbackUrl: process.env.BOT_CALLBACK_URL?.replace(/\/+$/, '') || publicUrl,
 };
 export type Config = typeof config;
+
+/** Where bots send chat and status, read when a bot is sent so it follows a port that moved at startup. */
+export const botCallbackBase = (c: Pick<Config, 'botCallbackUrl' | 'port'>) =>
+  c.botCallbackUrl ?? `http://127.0.0.1:${c.port}`;

@@ -3,6 +3,7 @@ import { analyticsModule } from './analytics';
 import { connectorsModule } from './connectors';
 import { enterpriseConnectorsModule } from './enterpriseConnectors';
 import { eventsModule } from './events';
+import { meetingBotModule } from './meetingBot';
 import { nominationsModule } from './nominations';
 import { pollsModule } from './polls';
 import { pullConnectorsModule } from './pullConnectors';
@@ -20,6 +21,7 @@ export const modules: MeetdoModule[] = [
   eventsModule,
   pullConnectorsModule,
   enterpriseConnectorsModule,
+  meetingBotModule(),
   connectorsModule,
   aiModule,
   qaModule,

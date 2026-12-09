@@ -83,6 +83,18 @@ export function deleteConnector(ctx: AppContext, id: string) {
   ctx.bus.toStaff(row.eventId, 'connectors:changed', listConnectors(ctx, row.eventId));
 }
 
+/** Replaces a connector's ingest token and returns the new one. Anything holding the old token is locked out. */
+export function issueIngestToken(ctx: AppContext, id: string): string {
+  const token = newToken();
+  ctx.db.update(connectors).set({ ingestTokenHash: sha256(token) }).where(eq(connectors.id, id)).run();
+  return token;
+}
+
+/** Whether `token` is this connector's ingest token. */
+export function tokenMatches(row: ConnectorRow, token: string | null): boolean {
+  return Boolean(token && row.ingestTokenHash && safeEqualHash(token, row.ingestTokenHash));
+}
+
 /** Finds the enabled connector of this event that a push token belongs to. */
 export function connectorForToken(ctx: AppContext, eventId: string, token: string | null): ConnectorRow | undefined {
   if (!token) return undefined;
