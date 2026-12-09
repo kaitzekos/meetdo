@@ -78,6 +78,17 @@ export const config = {
    * which can differ from PORT when another app already holds it.
    */
   botCallbackUrl: process.env.BOT_CALLBACK_URL?.replace(/\/+$/, '') || publicUrl,
+  /** BOT_RUNNER=fly: one Fly Machine per bot, in the Fly app BOT_FLY_APP, created with FLY_API_TOKEN. */
+  fly: {
+    apiToken: process.env.FLY_API_TOKEN || null,
+    app: process.env.BOT_FLY_APP || null,
+    image: process.env.BOT_IMAGE || 'ghcr.io/kaitzekos/meetdo-bot:latest',
+    region: process.env.BOT_FLY_REGION || process.env.FLY_REGION || null,
+    memoryMb: int(process.env.BOT_MEMORY_MB, 2048),
+    /** Passed to each bot Machine, for Zoom meetings. */
+    zoomSdkKey: process.env.ZOOM_SDK_KEY || null,
+    zoomSdkSecret: process.env.ZOOM_SDK_SECRET || null,
+  },
 };
 export type Config = typeof config;
 

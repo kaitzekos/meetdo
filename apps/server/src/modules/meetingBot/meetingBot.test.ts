@@ -6,7 +6,7 @@ import { openDb } from '../../db';
 import { createEvent } from '../../events/service';
 import { testContext } from '../../test/helpers';
 import { createMeetingBot } from '.';
-import { workerRunner, type BotJob, type BotRunner } from './runner';
+import { flyRunner, workerRunner, type BotJob, type BotRunner } from './runner';
 
 function fakeRunner(over: Partial<BotRunner> = {}) {
   const launched: BotJob[] = [];
@@ -201,5 +201,108 @@ describe('POST /api/connectors/:cid/bot-status', () => {
     ).toBe(200);
     expect(getConnector(ctx, connector.id)).toMatchObject({ status: 'left', enabled: false });
     await app.close();
+  });
+});
+
+describe('fly runner', () => {
+  function fly(responses: Record<string, () => Response>) {
+    const calls: { method: string; url: string; body?: unknown }[] = [];
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      const method = init.method ?? 'GET';
+      calls.push({ method, url, body: init.body ? JSON.parse(init.body as string) : undefined });
+      const key = Object.keys(responses).find((k) => `${method} ${url}`.includes(k));
+      return key ? responses[key]!() : Response.json({ ok: true });
+    });
+    const runner = flyRunner({
+      apiToken: 'fly-token',
+      app: 'my-bots',
+      image: 'ghcr.io/kaitzekos/meetdo-bot:latest',
+      region: 'ams',
+      memoryMb: 2048,
+      env: { ZOOM_SDK_KEY: 'k', ZOOM_SDK_SECRET: 's' },
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    });
+    return { runner, calls, fetch };
+  }
+  const job = { id: 'c1', platform: 'meet', url: 'https://meet.google.com/abc-defg-hij' } as BotJob;
+
+  it('replaces an old Machine, then starts a self-destroying one with the job', async () => {
+    const f = fly({
+      'GET https://api.machines.dev/v1/apps/my-bots/machines?metadata.meetdo_connector=c1': () =>
+        Response.json([
+          { id: 'm-old', state: 'started' },
+          { id: 'm-gone', state: 'destroyed' },
+        ]),
+    });
+    await f.runner.launch(job);
+    expect(
+      f.calls.map(
+        (c) =>
+          `${c.method} ${c.url.replace('https://api.machines.dev/v1/apps/my-bots/machines', '')}`,
+      ),
+    ).toEqual(['GET ?metadata.meetdo_connector=c1', 'POST /m-old/stop', 'POST ']);
+    const create = f.calls[2]!.body as { region: string; config: Record<string, unknown> };
+    expect(create.region).toBe('ams');
+    expect(create.config).toMatchObject({
+      image: 'ghcr.io/kaitzekos/meetdo-bot:latest',
+      auto_destroy: true,
+      restart: { policy: 'no' },
+      guest: { cpu_kind: 'shared', cpus: 2, memory_mb: 2048 },
+      metadata: { meetdo_connector: 'c1' },
+      env: { ZOOM_SDK_KEY: 'k', ZOOM_SDK_SECRET: 's', BOT_JOB: JSON.stringify(job) },
+    });
+    expect(f.fetch.mock.calls[0]![1]).toMatchObject({
+      headers: { authorization: 'Bearer fly-token' },
+    });
+  });
+
+  it('force-destroys a Machine that will not stop, and says why a start failed', async () => {
+    const f = fly({
+      'GET https://api.machines.dev/v1/apps/my-bots/machines?metadata': () =>
+        Response.json([{ id: 'm1', state: 'started' }]),
+      'POST https://api.machines.dev/v1/apps/my-bots/machines/m1/stop': () =>
+        new Response(null, { status: 500 }),
+      'POST https://api.machines.dev/v1/apps/my-bots/machines': () =>
+        Response.json({ error: 'insufficient memory' }, { status: 422 }),
+    });
+    await f.runner.stop('c1');
+    expect(f.calls.at(-1)).toMatchObject({
+      method: 'DELETE',
+      url: expect.stringMatching(/\/m1\?force=true$/),
+    });
+    await expect(f.runner.launch(job)).rejects.toThrow(
+      'Fly.io could not start a bot Machine: insufficient memory',
+    );
+  });
+
+  it('sends a FlyV1 token as Fly prints it', async () => {
+    const fetch = vi.fn(async () => Response.json([]));
+    await flyRunner({
+      apiToken: 'FlyV1 fm2_abc,fm2_def',
+      app: 'my-bots',
+      image: 'i',
+      region: null,
+      memoryMb: 2048,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    }).check();
+    expect((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toMatchObject({
+      authorization: 'FlyV1 fm2_abc,fm2_def',
+    });
+  });
+
+  it('checks the token and the app', async () => {
+    expect(await fly({ GET: () => new Response(null, { status: 401 }) }).runner.check()).toEqual({
+      ok: false,
+      detail: 'Fly.io refused FLY_API_TOKEN for the app my-bots.',
+    });
+    expect(
+      await fly({
+        GET: () =>
+          Response.json([
+            { id: 'a', state: 'started' },
+            { id: 'b', state: 'stopped' },
+          ]),
+      }).runner.check(),
+    ).toEqual({ ok: true, detail: 'Bots run on Fly.io in my-bots (1 in meetings now).' });
   });
 });

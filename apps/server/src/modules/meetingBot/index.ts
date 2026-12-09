@@ -17,7 +17,7 @@ import {
 import { bearer, HttpError } from '../../http/auth';
 import { registerPullDriver, syncDriver, type PullConnectorDriver } from '../connectors';
 import type { MeetdoModule } from '../types';
-import { offRunner, workerRunner, type BotRunner } from './runner';
+import { flyRunner, offRunner, workerRunner, type BotRunner } from './runner';
 
 export interface MeetingBotConfig {
   url?: string;
@@ -48,6 +48,23 @@ export function runnerFrom(config: AppContext['config']): BotRunner {
         }),
       };
     return workerRunner({ url: config.botWorkerUrl, secret: config.botWorkerSecret });
+  }
+  if (config.botRunner === 'fly') {
+    const f = config.fly;
+    if (!f.apiToken || !f.app)
+      return {
+        ...offRunner,
+        check: async () => ({
+          ok: false,
+          detail: 'BOT_RUNNER is fly, but FLY_API_TOKEN or BOT_FLY_APP is missing.',
+        }),
+      };
+    const env: Record<string, string> = {};
+    if (f.zoomSdkKey && f.zoomSdkSecret) {
+      env.ZOOM_SDK_KEY = f.zoomSdkKey;
+      env.ZOOM_SDK_SECRET = f.zoomSdkSecret;
+    }
+    return flyRunner({ ...f, apiToken: f.apiToken, app: f.app, env });
   }
   return offRunner;
 }
