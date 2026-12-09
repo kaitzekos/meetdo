@@ -167,7 +167,7 @@ Write the questions, open the lobby, and move through them at your own pace. Eve
 
 ## What's ready
 
-Everything below works today.
+Everything below is built and covered by tests. The chat sources still need trying against the real platforms: [Chat source status](#chat-source-status) shows which ones have received real chat so far.
 
 - Nomination rounds with categories, nominee lists and nicknames
 - Review list for unclear names, plus merging duplicates, renaming, adding nicknames and removing any message from the count
@@ -304,6 +304,21 @@ Pick the platform in **Chat sources** and follow the steps on screen. Each one h
 
 > [!CAUTION]
 > The browser extension reads the chat panel on screen. Some platforms don't allow that in their terms (Skool, for example), and people may expect their messages to stay inside the meeting. Only use it where you have permission, and tell participants their chat is being collected.
+
+### Chat source status
+
+Each source is marked tested live once it has received real chat from the real platform. The dashboard shows the same label in **Chat sources**. Until then a source has passed its unit tests, but nobody has seen it work end to end.
+
+| Source                                  | Tested live |
+| --------------------------------------- | ----------- |
+| Discord                                 | Not yet     |
+| YouTube Live                            | Not yet     |
+| Browser extension on Google Meet        | Not yet     |
+| Zoom RTMS                               | Not yet     |
+| Zoom webhook                            | Not yet     |
+| Microsoft Teams (Graph)                 | Not yet     |
+| Twitch, Restream, Facebook Live         | Not yet     |
+| Browser extension on Zoom, Teams, Skool | Not yet     |
 
 ### A saved chat file
 
