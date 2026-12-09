@@ -27,14 +27,14 @@ You run it on your own server. No accounts and no app to install.
 
 meetdo makes a live session two-way. People take part from their phone with a 6-digit code, or simply by typing in the chat of your meeting or stream.
 
-|     |                           |                                                                                                                                                                                      |
-| --- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 🗳️  | **Nominations**           | Attendees type a name into the chat. meetdo reads every message, ignores the chatter, understands nicknames and typos, counts each person once, and asks you about anything unclear. |
-| ❓  | **Q&A**                   | The audience asks and upvotes questions. You can moderate, reply in writing, mark questions answered, and put the best one on the big screen.                                        |
-| 📊  | **Polls**                 | Multiple choice, word cloud, rating or open text. People can vote on their phone, or by typing **A**, **B** or **C** in the chat.                                                    |
-| 🏆  | **Quizzes**               | Host-paced quizzes with a lobby, timed questions, points for speed and a podium at the end.                                                                                          |
-| 📺  | **Big screen and stream** | A presenter screen for the room, and a see-through overlay for OBS or StreamYard.                                                                                                    |
-| 📈  | **Reports**               | An event report, results files, and a full audit of every chat message and what was decided about it.                                                                                |
+| Feature                   | What it does                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Nominations**           | Attendees type a name into the chat. meetdo reads every message, ignores the chatter, understands nicknames and typos, counts each person once, and asks you about anything unclear. |
+| **Q&A**                   | The audience asks and upvotes questions. You can moderate, reply in writing, mark questions answered, and put the best one on the big screen.                                        |
+| **Polls**                 | Multiple choice, word cloud, rating or open text. People can vote on their phone, or by typing **A**, **B** or **C** in the chat.                                                    |
+| **Quizzes**               | Host-paced quizzes with a lobby, timed questions, points for speed and a podium at the end.                                                                                          |
+| **Big screen and stream** | A presenter screen for the room, and a see-through overlay for OBS or StreamYard.                                                                                                    |
+| **Reports**               | An event report, results files, and a full audit of every chat message and what was decided about it.                                                                                |
 
 ### Why the chat matters
 
@@ -42,10 +42,10 @@ Imagine an awards night on Zoom. The host says _"type the name of the person you
 
 Normally someone counts that by hand. meetdo counts it for you:
 
-- 🔤 **It understands messy names.** "daniel reyes", "Daniel Reyes!!" and "I nominate Daniel Reyes" all count for **Daniel Reyes**. So does "Daniel" on its own, if he's the only Daniel, and so does "Danny" once you've told meetdo it's his nickname.
-- 🧮 **It counts each person once.** If someone changes their mind, only their latest name counts.
-- 🙋 **It asks when it isn't sure.** If "Maya" could mean Maya Chen or Maya Okafor, it goes to a review list and you pick with one click.
-- 🔁 **It never double-counts.** Reconnects, retries and importing the same chat file twice add nothing.
+- **It understands messy names.** "daniel reyes", "Daniel Reyes!!" and "I nominate Daniel Reyes" all count for **Daniel Reyes**. So does "Daniel" on its own, if he's the only Daniel, and so does "Danny" once you've told meetdo it's his nickname.
+- **It counts each person once.** If someone changes their mind, only their latest name counts.
+- **It asks when it isn't sure.** If "Maya" could mean Maya Chen or Maya Okafor, it goes to a review list and you pick with one click.
+- **It never double-counts.** Reconnects, retries and importing the same chat file twice add nothing.
 
 > [!NOTE]
 > meetdo is in **early release** and changing quickly. See [what's ready](#whats-ready).
@@ -54,12 +54,12 @@ Normally someone counts that by hand. meetdo counts it for you:
 
 ```mermaid
 flowchart LR
-    A["💬 People type in<br/>Zoom, YouTube, Teams…<br/>or use their phone"] --> B["meetdo<br/>reads every message"]
+    A["People type in<br/>Zoom, YouTube, Teams…<br/>or use their phone"] --> B["meetdo<br/>reads every message"]
     B --> C{"Clear?"}
-    C -- "Yes" --> D["✅ Counted"]
-    C -- "Not sure" --> E["🙋 Host decides<br/>with one click"]
+    C -- "Yes" --> D["Counted"]
+    C -- "Not sure" --> E["Host decides<br/>with one click"]
     E --> D
-    D --> F["📺 Live results<br/>on screen, stream<br/>and phones"]
+    D --> F["Live results<br/>on screen, stream<br/>and phones"]
 ```
 
 1. **Create an event.** Give it a name. You get a private host link and a 6-digit code for your audience.
@@ -109,14 +109,16 @@ People scan the QR code or type the code at your meetdo address. No app, no sign
 
 <table>
   <tr>
-    <td width="33%" align="center"><img alt="Phone screen after sending a nomination" src="docs/screenshots/audience.png" width="260"></td>
-    <td width="33%" align="center"><img alt="Phone screen showing a poll with four options" src="docs/screenshots/phone-poll.png" width="260"></td>
-    <td width="33%" align="center"><img alt="Phone screen showing questions with upvote buttons" src="docs/screenshots/phone-qa.png" width="260"></td>
+    <td width="25%" align="center"><img alt="Phone screen after sending a nomination" src="docs/screenshots/audience.png" width="200"></td>
+    <td width="25%" align="center"><img alt="Phone screen showing a poll with four options" src="docs/screenshots/phone-poll.png" width="200"></td>
+    <td width="25%" align="center"><img alt="Phone screen showing questions with upvote buttons" src="docs/screenshots/phone-qa.png" width="200"></td>
+    <td width="25%" align="center"><img alt="Phone screen in a quiz with a countdown and the player's answer locked in" src="docs/screenshots/phone-quiz.png" width="200"></td>
   </tr>
   <tr>
     <td align="center"><sub>Send a nomination</sub></td>
     <td align="center"><sub>Vote in a poll</sub></td>
     <td align="center"><sub>Ask and upvote questions</sub></td>
+    <td align="center"><sub>Play a quiz</sub></td>
   </tr>
 </table>
 
@@ -132,6 +134,23 @@ Sort by popular or recent, star a question to put it on the big screen, reply, m
 
 <img alt="Q&A dashboard listing questions with upvote counts and buttons to star, mark answered, reply or dismiss" src="docs/screenshots/qa-admin.png" width="100%">
 
+### Quizzes
+
+Write the questions, open the lobby, and move through them at your own pace. Every question has a timer, quicker correct answers earn more points, and any question can count double or triple. The leaderboard can come up between questions, and the podium shows the top three at the end.
+
+<img alt="Quiz host screen with the live question, a countdown, how many players have answered, and buttons to end the question or finish the quiz" src="docs/screenshots/quiz-admin.png" width="100%">
+
+<table>
+  <tr>
+    <td width="50%"><img alt="Presenter screen showing a double-points quiz question with a countdown and four lettered answers" src="docs/screenshots/presenter-quiz.png"></td>
+    <td width="50%"><img alt="Presenter screen showing the final podium with first, second and third place and the rest of the ranking below" src="docs/screenshots/presenter-podium.png"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A question on the big screen, with the timer and how many have answered.</sub></td>
+    <td align="center"><sub>The podium at the end.</sub></td>
+  </tr>
+</table>
+
 <details>
 <summary><b>More screens: event report and chat sources</b></summary>
 <br>
@@ -142,31 +161,31 @@ Sort by popular or recent, star a question to put it on the big screen, reply, m
 
 **Chat sources.** Connect where the chat happens. If a connection drops and reconnects, repeated messages are ignored, so you can safely run two sources for the same chat as a backup.
 
-<img alt="Chat sources page listing Zoom, browser extension, YouTube, Twitch, Discord, Restream, Microsoft Teams and Facebook Live" src="docs/screenshots/sources.png" width="100%">
+<img alt="Chat sources page listing Zoom webhook, Zoom RTMS, browser extension, Zoom panelist bot, YouTube Live, Twitch, Discord, Restream, Microsoft Teams and Facebook Live" src="docs/screenshots/sources.png" width="100%">
 
 </details>
 
 ## What's ready
 
-|     | Feature                                                                                                                    | Status   |
-| --- | -------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 🗳️  | Nomination rounds with categories, nominee lists and nicknames                                                             | ✅ Ready |
-| 🙋  | Review list for unclear names, plus merging duplicates, renaming, adding nicknames and removing any message from the count | ✅ Ready |
-| ❓  | Q&A with upvotes, moderation, host replies and questions from chat                                                         | ✅ Ready |
-| 📊  | Polls: multiple choice, word cloud, rating and open text, with chat letter votes                                           | ✅ Ready |
-| 🏆  | Quizzes with a lobby, timed questions, speed scoring and a podium                                                          | ✅ Ready |
-| 📱  | Audience page: join by code or QR                                                                                          | ✅ Ready |
-| 📺  | Presenter screen and stream overlay                                                                                        | ✅ Ready |
-| 📈  | Event report, results CSV and full audit CSV                                                                               | ✅ Ready |
-| 🔌  | Zoom webinar and meeting chat: webhook, panelist bot or Realtime Media Streams (RTMS)                                      | ✅ Ready |
-| 🎥  | YouTube Live, Twitch, Discord and Facebook Live chat                                                                       | ✅ Ready |
-| 🔁  | Restream: one connection for every chat it collects (YouTube, Twitch, Facebook, LinkedIn, X, Kick and more)                | ✅ Ready |
-| 💼  | Microsoft Teams meeting chat (through Microsoft Graph)                                                                     | ✅ Ready |
-| 🧩  | Browser extension for Zoom on the web, Google Meet, Teams on the web and Skool                                             | ✅ Ready |
-| 📄  | Import a saved chat file (Zoom "Save chat", or `Name: message` lines)                                                      | ✅ Ready |
-| 🤖  | Optional AI help with messy names                                                                                          | ✅ Ready |
-| 🐳  | Docker image and Compose file                                                                                              | ✅ Ready |
-| 🌗  | Light and dark themes                                                                                                      | ✅ Ready |
+Everything below works today.
+
+- Nomination rounds with categories, nominee lists and nicknames
+- Review list for unclear names, plus merging duplicates, renaming, adding nicknames and removing any message from the count
+- Q&A with upvotes, moderation, host replies and questions from chat
+- Polls: multiple choice, word cloud, rating and open text, with chat letter votes
+- Quizzes with a lobby, timed questions, speed scoring and a podium
+- Audience page: join by code or QR
+- Presenter screen and stream overlay
+- Event report, results CSV and full audit CSV
+- Zoom webinar and meeting chat: webhook, panelist bot or Realtime Media Streams (RTMS)
+- YouTube Live, Twitch, Discord and Facebook Live chat
+- Restream: one connection for every chat it collects (YouTube, Twitch, Facebook, LinkedIn, X, Kick and more)
+- Microsoft Teams meeting chat (through Microsoft Graph)
+- Browser extension for Zoom on the web, Google Meet, Teams on the web and Skool
+- Import a saved chat file (Zoom "Save chat", or `Name: message` lines)
+- Optional AI help with messy names
+- Docker image and Compose file
+- Light and dark themes
 
 ## Run it yourself
 
@@ -288,8 +307,6 @@ Anything that can send an HTTP request can feed meetdo. See the [ingest API](#in
 ---
 
 <div align="center">
-
-### 🛠️ For developers
 
 _Everything below is technical reference._
 
@@ -513,8 +530,8 @@ Bug reports and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIB
 meetdo is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
 
 - **Free for any non-commercial use:** personal use, study and hobby projects, and use by charities, schools, public research and government bodies, as the license describes.
-- **Commercial use needs permission** from the licensor, kaitzekos. Please [open an issue](https://github.com/kaitzekos/meetdo/issues) to ask.
+- **Commercial use needs permission** from the licensor, Gerald Jay "Kai" Singue Hatad. Please [open an issue](https://github.com/kaitzekos/meetdo/issues) to ask.
 
 If you share meetdo or a changed version, include the license and the [NOTICE](NOTICE) file.
 
-<sub>Copyright © 2026 kaitzekos.</sub>
+<sub>Copyright © 2026 Gerald Jay "Kai" Singue Hatad.</sub>
