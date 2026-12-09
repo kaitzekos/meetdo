@@ -6,6 +6,7 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 
 ### Added
 
+- **Meeting bot**: paste a Google Meet, Teams or Zoom link and a bot joins under its own name, waits for the host to let it in, and reads the chat. It never talks or posts, and turns itself off when the meeting ends. It runs in a separate worker (`apps/meeting-bot`, Docker Compose profile `bot`) and is off until the server sets `BOT_RUNNER`. The source card shows each step as it happens. Not yet tested against live meetings.
 - The README shows how to run the published Docker image with one `docker run` command.
 - The dashboard's Links section says who can open your links (only this computer, the same Wi-Fi or anyone) and how to reach more people.
 - **Share publicly**: one button in the dashboard gives meetdo a free public https address through a Cloudflare quick tunnel, so people anywhere can join without a server or an account. Join links and QR codes switch to it on every screen. Turn it off with `PUBLIC_SHARE=off`.
@@ -16,6 +17,10 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 - Phones joining an event download about a third less: each screen now loads on its own, so the audience page no longer carries the dashboard.
 - The README says plainly which chat sources have been tested against the real platform.
 - A host who opens meetdo on `localhost` now gets join links and QR codes with the computer's Wi-Fi address, so phones on the same network can join. A set `PUBLIC_URL` is used instead when there is one.
+
+### Removed
+
+- The Zoom panelist bot (`apps/zoom-bot`, Compose profile `zoom-bot`). The meeting bot replaces it for meetings on your own Zoom account. Existing Zoom bot sources still show on their events.
 
 ### Security
 

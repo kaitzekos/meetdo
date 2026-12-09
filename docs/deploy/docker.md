@@ -120,6 +120,6 @@ To stay on one release line, change the `image:` line in `docker-compose.yml`, f
 `docker-compose.yml` has two services that only start when you ask for their profile:
 
 - `tunnel`: runs `cloudflared` to give the server a public HTTPS address. See [cloudflare-tunnel.md](cloudflare-tunnel.md).
-- `zoom-bot`: a bot that joins a Zoom meeting as a panelist and forwards the chat to an event. Set the `ZOOM_*`, `EVENT_ID` and `INGEST_TOKEN` values in `.env`, then run `docker compose --profile zoom-bot up -d`. See [the Zoom connector guide](../connectors/zoom.md).
+- `bot`: the meeting bot worker, which joins Google Meet, Teams and Zoom meetings to read the chat. Set `BOT_RUNNER=worker` and `BOT_WORKER_SECRET` in `.env`, then run `docker compose --profile bot up -d`. See [the meeting bot guide](../connectors/meeting-bot.md).
 
-You can combine profiles: `docker compose --profile tunnel --profile zoom-bot up -d`.
+You can combine profiles: `docker compose --profile tunnel --profile bot up -d`.

@@ -177,7 +177,8 @@ Everything below is built and covered by tests. The chat sources still need tryi
 - Audience page: join by code or QR
 - Presenter screen and stream overlay
 - Event report, results CSV and full audit CSV
-- Zoom webinar and meeting chat: webhook, panelist bot or Realtime Media Streams (RTMS)
+- A meeting bot that joins Google Meet, Teams or Zoom meetings and reads the chat
+- Zoom webinar and meeting chat: webhook or Realtime Media Streams (RTMS)
 - YouTube Live, Twitch, Discord and Facebook Live chat
 - Restream: one connection for every chat it collects (YouTube, Twitch, Facebook, LinkedIn, X, Kick and more)
 - Microsoft Teams meeting chat (through Microsoft Graph)
@@ -255,6 +256,7 @@ All settings are environment variables, and all are optional. The full list, wit
 | `ANTHROPIC_API_KEY` | _(none)_                     | Turns on AI help with names. See [How names are matched](#how-names-are-matched).                                                                 |
 | `ANTHROPIC_MODEL`   | `claude-opus-5-5`            | The Claude model used for AI matching.                                                                                                            |
 | `AI_MATCHING`       | _(on when a key is set)_     | Set to `off` to keep the key but turn off AI matching.                                                                                            |
+| `BOT_RUNNER`        | `off`                        | Where meeting bots run: `worker` or `fly`. The bot's own settings are in the [meeting bot guide](docs/connectors/meeting-bot.md#settings).        |
 
 ### Events and links
 
@@ -283,7 +285,7 @@ meetdo receives each Zoom chat message the moment it's sent.
 
 The source card turns to **Receiving** when the first message arrives.
 
-The webhook is the simplest option, but there are two more: a **panelist bot** that joins the webinar and forwards everything a panelist sees (it runs as the `zoom-bot` Docker Compose profile), and Zoom's **Realtime Media Streams (RTMS)**. The [Zoom guide](docs/connectors/zoom.md) compares all three and walks through each setup.
+The webhook is the simplest option, but there are two more: Zoom's **Realtime Media Streams (RTMS)**, and the **meeting bot** for meetings on your own account. The [Zoom guide](docs/connectors/zoom.md) compares all three and walks through each setup.
 
 > [!WARNING]
 > Zoom has to reach your meetdo server over **public HTTPS**, so this won't work from `localhost`. Zoom also only sends chat events once **in-meeting chat DLP** is turned on for the account.
@@ -300,6 +302,7 @@ Pick the platform in **Chat sources** and follow the steps on screen. Each one h
 | Restream                                     | A Restream account, for one feed of every chat it collects                          | [restream.md](docs/connectors/restream.md)                   |
 | Microsoft Teams                              | A Microsoft Entra app with admin consent, and `PUBLIC_URL` set                      | [teams.md](docs/connectors/teams.md)                         |
 | Facebook Live                                | A Meta app and a Page access token. Using it with any Page needs Meta's App Review. | [facebook.md](docs/connectors/facebook.md)                   |
+| Google Meet, Teams or Zoom meeting (bot)     | The meeting bot worker running next to meetdo. The host admits the bot.             | [meeting-bot.md](docs/connectors/meeting-bot.md)             |
 | Google Meet, Skool, Zoom or Teams on the web | The meetdo browser extension (Chrome, Edge or another Chromium browser)             | [browser-extension.md](docs/connectors/browser-extension.md) |
 
 > [!CAUTION]
@@ -313,12 +316,15 @@ Each source is marked tested live once it has received real chat from the real p
 | --------------------------------------- | ----------- |
 | Discord                                 | Not yet     |
 | YouTube Live                            | Not yet     |
+| Meeting bot on Google Meet              | Not yet     |
+| Meeting bot on Teams                    | Not yet     |
 | Browser extension on Google Meet        | Not yet     |
 | Zoom RTMS                               | Not yet     |
 | Zoom webhook                            | Not yet     |
 | Microsoft Teams (Graph)                 | Not yet     |
 | Twitch, Restream, Facebook Live         | Not yet     |
 | Browser extension on Zoom, Teams, Skool | Not yet     |
+| Meeting bot on Zoom (own account)       | Not yet     |
 
 ### A saved chat file
 
@@ -349,7 +355,7 @@ flowchart LR
     subgraph Sources
         W["Webhooks and streams<br/>Zoom webhook · Zoom RTMS<br/>Teams (Graph)"]
         L["Pull drivers<br/>YouTube · Twitch · Discord<br/>Restream · Facebook Live"]
-        X["Ingest API clients<br/>Browser extension · Zoom bot"]
+        X["Ingest API clients<br/>Browser extension · meeting bot"]
         I["Chat log import"]
         A["Audience page"]
     end
@@ -395,7 +401,7 @@ meetdo/
 │   │       ├── features/    nominations, qa, polls, quiz, connectors, analytics, settings
 │   │       └── modules/     registry of admin tabs, audience panels and presenter views
 │   ├── extension/           Chromium extension that reads web meeting chat
-│   └── zoom-bot/            Zoom panelist bot (headless browser, Meeting SDK)
+│   └── meeting-bot/         Bot worker that joins Meet, Teams and Zoom to read chat (Playwright)
 ├── packages/
 │   └── shared/              Zod schemas and types shared by server and web
 └── docs/
