@@ -42,7 +42,7 @@ Imagine an awards night on Zoom. The host says _"type the name of the person you
 
 Normally someone counts that by hand. meetdo counts it for you:
 
-- **It understands messy names.** "daniel reyes", "Daniel Reyes!!" and "I nominate Daniel Reyes" all count for **Daniel Reyes**. So does "Daniel" on its own, if he's the only Daniel, and so does "Danny" once you've told meetdo it's his nickname.
+- **It understands messy names.** "daniel reyes", "Daniel Reyes!!" and "I nominate Daniel Reyes" all count for **Daniel Reyes**. So do "Daniel" and "Daniel R" on their own, if he's the only nominee they fit, and so does "Danny" once you've told meetdo it's his nickname.
 - **It counts each person once.** If someone changes their mind, only their latest name counts.
 - **It asks when it isn't sure.** If "Maya" could mean Maya Chen or Maya Okafor, it goes to a review list and you pick with one click.
 - **It never double-counts.** Reconnects, retries and importing the same chat file twice add nothing.
@@ -74,7 +74,7 @@ flowchart LR
 
 ### The host dashboard
 
-Everything the host needs on one screen: the live count, the round controls, and a short list of messages that need a decision.
+Everything the host needs on one screen: the live count, the round controls, and a short list of messages that need a decision. A badge on each tab counts what's new there since you last looked, so new questions or votes don't go unnoticed while you run a round.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
@@ -105,11 +105,11 @@ Made to be read from the back of a room. The join code and a QR code sit in the 
 
 ### On the audience's phone
 
-People scan the QR code or type the code at your meetdo address. No app, no sign-up, and their name is optional.
+People scan the QR code or type the code at your meetdo address. No app, no sign-up, and their name is optional. The page opens on whatever the host has on the big screen, with anything else that's open under **Also running**. People can add or change their name at any time from **Posting as**.
 
 <table>
   <tr>
-    <td width="25%" align="center"><img alt="Phone screen after sending a nomination" src="docs/screenshots/audience.png" width="200"></td>
+    <td width="25%" align="center"><img alt="Phone screen after sending a nomination, with the open poll under 'Also running'" src="docs/screenshots/audience.png" width="200"></td>
     <td width="25%" align="center"><img alt="Phone screen showing a poll with four options" src="docs/screenshots/phone-poll.png" width="200"></td>
     <td width="25%" align="center"><img alt="Phone screen showing questions with upvote buttons" src="docs/screenshots/phone-qa.png" width="200"></td>
     <td width="25%" align="center"><img alt="Phone screen in a quiz with a countdown and the player's answer locked in" src="docs/screenshots/phone-quiz.png" width="200"></td>
@@ -248,7 +248,7 @@ All settings are environment variables, and all are optional. The full list, wit
 - **Anyone who can reach your server can create an event**, unless you set `CREATE_PASSWORD`.
 - **Each event gets a 6-digit code.** The audience types it on the home page, or opens `/e/<code>` directly, for example from the QR code.
 - **Creating an event gives you a secret host link.** It's the only way back in as host, so save it. There are no user accounts.
-- **Need a helper?** Share the **operator link** from **Links and settings**. Operators can run the event but can't change its settings or delete it.
+- **Need a helper?** Share the **operator link** from **Links and settings**. Operators can run the event but can't change its settings or delete it. Lost the link, or need to lock a helper out? Press **New operator link**: the old one stops working straight away.
 - **Links keep their secret private.** The secret part comes after `#`, so browsers don't send it to the server or write it to proxy logs.
 - **Events tidy themselves up.** An event is deleted after 30 days without activity. Tick **Keep this event** to keep it and its results.
 
@@ -391,7 +391,7 @@ npm run dev
 - **Server:** http://localhost:3000 (Fastify, Socket.IO, SQLite in `apps/server/data`)
 - **Web app:** http://localhost:5173 (Vite). It forwards `/api`, `/hooks` and `/socket.io` to the server. Open this one while you work.
 
-`npm run dev` starts both on every OS. To run them separately, use `npm run dev:server` and `npm run dev:web`. To point the web app at another server, set `MEETDO_SERVER`, for example `MEETDO_SERVER=http://localhost:3250 npm run dev:web`.
+`npm run dev` starts both on every OS. If another app already answers on port 3000, the server moves to the next free port, and the web app follows it. To run them separately, use `npm run dev:server` and `npm run dev:web`. To point the web app at another server, set `MEETDO_SERVER`, for example `MEETDO_SERVER=http://localhost:3250 npm run dev:web`.
 
 > [!TIP]
 > If `npm ci` fails while building better-sqlite3 (common on Windows without the Visual Studio C++ tools), run `npm ci --ignore-scripts` instead. better-sqlite3 ships prebuilt binaries, so it still works.
@@ -415,16 +415,17 @@ Name handling is pure and fully unit-tested ([`apps/server/src/domain/names.ts`]
 2. **Match it.** The candidate is normalized (accents, case and punctuation folded) and compared with each nominee's name and aliases, in this order:
    - an exact name or alias (100%)
    - a single word that is the first or last name of exactly one nominee (88%). If it fits several, the message is marked ambiguous.
+   - a first name and last initial, like _"Daniel R"_, that fits exactly one nominee (88%). If it fits several, the message is ambiguous. If it fits none, it goes to review and never becomes a new nominee on its own.
    - a close spelling by Jaro–Winkler similarity (auto-applied at ≥ 0.94 when clearly ahead of the runner-up)
 3. **Decide.**
    - At **≥ 85% confidence**, the match is applied automatically.
    - Below that, the message goes to the **AI matcher** if it's on, or to the **review queue** if not.
    - A clearly new full name becomes a new nominee.
-4. **Tally.** One ballot per participant: **their latest valid submission** ([`ballots.ts`](apps/server/src/domain/ballots.ts)). Messages sent more than 5 seconds before a round opened are ignored.
+4. **Tally.** One ballot per participant: **their latest valid submission** ([`ballots.ts`](apps/server/src/domain/ballots.ts)). Messages sent more than 5 seconds before the round was last opened are ignored, so reopening a round starts a fresh window.
 
-**Identity** decides who counts as "one person". From strongest to weakest: the platform's user id, then email, then display name. Audience-page submissions use a random device id and count as weak identity. The dashboard flags rounds that rely on weak identity.
+**Identity** decides who counts as "one person". From strongest to weakest: the platform's user id, then email, then display name. Display names only count within one platform, so "Ana" on YouTube and "Ana" on Twitch are two people. Audience-page submissions use a random device id and count as weak identity. The dashboard flags rounds that rely on weak identity.
 
-**AI matching** (optional) batches uncertain messages per round, about every 400 ms and up to 40 at a time. It sends them, together with the nominee list, to Claude with a strict output schema. The system prompt treats chat text as untrusted data and tells the model to give low confidence to anything ambiguous, so those cases still reach a person. If the API call fails, the messages fall back to the rule-based matcher. Only chat text and the nominee list are sent, and only when `ANTHROPIC_API_KEY` is set.
+**AI matching** (optional) batches uncertain messages per round, about every 400 ms and up to 40 at a time. It sends them, together with the nominee list, to Claude with a strict output schema. The system prompt treats chat text as untrusted data and tells the model to give low confidence to anything ambiguous, so those cases still reach a person. If the API call fails, the messages fall back to the rule-based matcher. Each round queues at most 400 messages for the AI. Past that, new ones go straight to the review list, and so does any answer that arrives after the round is locked. Only chat text and the nominee list are sent, and only when `ANTHROPIC_API_KEY` is set.
 
 ### Ingest API
 
@@ -471,8 +472,8 @@ Other useful endpoints:
 
 - **No accounts.** Each event has secret links. The **host** link can do everything. The **operator** link runs the event but can't change settings or delete it. Host, operator and ingest tokens are stored only as SHA-256 hashes.
 - **Connection secrets** (bot tokens, webhook secrets) are encrypted in the database with a key derived from `APP_SECRET`.
-- **Zoom webhooks** are verified with HMAC-SHA256 signatures, and stale timestamps are rejected.
-- **Rate limits** apply to event creation, code lookup, the public board, ingest and audience submissions. Behind a reverse proxy or tunnel, set `TRUST_PROXY` so they see real client addresses. See [the TRUST_PROXY values](docs/deploy/cloudflare-tunnel.md#trust_proxy).
+- **Zoom webhooks** are verified with HMAC-SHA256 signatures, and stale timestamps are rejected. **Zoom RTMS** only connects to stream addresses on Zoom's own domains.
+- **Rate limits** apply to event creation, code lookup, the public board, ingest and audience submissions. Code lookup is limited much more tightly for wrong codes than for real joins, so a whole room on one Wi-Fi can still get in. Behind a reverse proxy or tunnel, set `TRUST_PROXY` so they see real client addresses. See [the TRUST_PROXY values](docs/deploy/cloudflare-tunnel.md#trust_proxy).
 - **Public views** (presenter, overlay, phones) only see names and counts for nominations, never who sent what.
 - **Retention.** Idle events are deleted after `EVENT_TTL_DAYS`, unless the host keeps them.
 - **Reporting a vulnerability:** see [SECURITY.md](SECURITY.md).
