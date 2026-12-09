@@ -16,6 +16,7 @@ import {
 } from '../../connectors/service';
 import { parseChatLog } from '../../connectors/import';
 import { mapZoomChatEvent, urlValidationResponse, verifyZoomSignature, type ZoomWebhookConfig } from '../../connectors/zoomWebhook';
+import { registerZoomRtmsHook, stopRtmsStreams } from '../../connectors/zoomRtmsHook';
 import { getEvent, roleFor } from '../../events/service';
 import { bearer, HttpError, requireStaff } from '../../http/auth';
 import { ingestMessages } from '../../ingest/service';
@@ -81,6 +82,7 @@ export const connectorsModule: MeetdoModule = {
         .object({ label: z.string().max(120).optional(), enabled: z.boolean().optional(), config: z.record(z.string(), z.unknown()).optional() })
         .parse(req.body);
       updateConnector(ctx, row.id, b);
+      if (b.enabled === false) stopRtmsStreams(row.id);
       syncDriver(ctx, row.id);
       return { ok: true };
     });
@@ -90,6 +92,7 @@ export const connectorsModule: MeetdoModule = {
       requireStaff(ctx, req, row.eventId);
       running.get(row.id)?.stop();
       running.delete(row.id);
+      stopRtmsStreams(row.id);
       deleteConnector(ctx, row.id);
       return { ok: true };
     });
@@ -127,6 +130,8 @@ export const connectorsModule: MeetdoModule = {
       }
       return { accepted, duplicates, parsed: messages.length };
     });
+
+    registerZoomRtmsHook(app, ctx);
 
     /** Zoom webhook endpoint: one URL per connector, verified with that connector's secret token. */
     app.register(async (scope) => {

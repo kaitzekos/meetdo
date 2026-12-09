@@ -1,0 +1,17 @@
+{
+  "name": "@meetdo/zoom-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Joins a Zoom webinar as a panelist with the Meeting SDK for web and forwards the chat to meetdo.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}

@@ -60,6 +60,42 @@ export const connectorKinds: ConnectorKindUi[] = [
     ),
   },
   {
+    kind: 'zoom-rtms',
+    title: 'Zoom RTMS',
+    blurb: 'Zoom streams chat sent to Everyone in real time once the host starts the app in the meeting or webinar.',
+    fields: [
+      { key: 'clientId', label: 'Client ID', required: true, hint: 'Zoom Marketplace → your General app → App Credentials.' },
+      { key: 'clientSecret', label: 'Client secret', secret: true, required: true },
+      { key: 'secretToken', label: 'Secret token', secret: true, required: true, hint: 'Your app → Features → Access → Secret Token.' },
+    ],
+    setup: ({ connectorId, origin }) => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          In your Zoom General app, open <strong>Features → Access</strong>, turn on <strong>Event Subscriptions</strong> and add a subscription.
+        </li>
+        <li>
+          Paste this as the <strong>Event notification endpoint URL</strong>, then press <strong>Validate</strong>:
+          <div className="mt-2">
+            <LinkRow label="Endpoint URL" url={`${origin}/hooks/zoom-rtms/${connectorId}`} />
+          </div>
+        </li>
+        <li>
+          Add the events <strong>RTMS started</strong> and <strong>RTMS stopped</strong> for meetings and webinars.
+        </li>
+        <li>
+          Under <strong>Scopes → Add Scopes</strong>, search for <strong>RTMS</strong> and add only the chat scopes (for meetings{' '}
+          <code>meeting:read:meeting_chat</code>, and the webinar equivalent if you use webinars). Then add the app to the host’s account.
+        </li>
+        <li>In the meeting or webinar, the host starts the app (or turns on auto-start). This card turns to Receiving when the first message arrives.</li>
+        <li className="text-ink-2">
+          RTMS only delivers chat sent to Everyone, not to Hosts and panelists or private chat, and it is best effort: messages sent during a reconnect are lost.
+          It needs Realtime Media Streams enabled on the Zoom account (developer credits) and host approval each session. Restarting meetdo mid-meeting
+          stops the stream until the host restarts the app.
+        </li>
+      </ol>
+    ),
+  },
+  {
     kind: 'extension',
     title: 'Browser extension',
     blurb: 'Reads the chat panel in Zoom on the web, Google Meet, Microsoft Teams or Skool from an operator’s browser.',
