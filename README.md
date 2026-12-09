@@ -17,7 +17,7 @@ You run it on your own server. No accounts and no app to install.
 ![Docker](https://img.shields.io/badge/docker-ready-0067b8?style=flat-square)
 ![Node 22+](https://img.shields.io/badge/node-22%2B-ffe500?style=flat-square&labelColor=1b1b29)
 
-[What it does](#what-it-does) · [Screens](#a-tour-of-the-screens) · [Run it](#run-it-yourself) · [Connect your chat](#connect-your-chat) · [For developers](#for-developers) · [FAQ](#questions)
+[What it does](#what-it-does) · [Screens](#a-tour-of-the-screens) · [Run it](#run-it-yourself) · [Connect your chat](#connect-your-chat) · [For developers](#for-developers) · [FAQ](#questions) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -186,6 +186,8 @@ Everything below works today.
 - Optional AI help with messy names
 - Docker image and Compose file
 - Light and dark themes
+
+What changed in each release is in the [changelog](CHANGELOG.md).
 
 ## Run it yourself
 
