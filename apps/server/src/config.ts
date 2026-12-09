@@ -24,10 +24,13 @@ function loadSecret(): string {
  * TRUST_PROXY: unset/false = use the socket address; true = trust every hop (only behind a proxy you control);
  * a number = trust that many hops; otherwise a comma list of proxy IPs/CIDRs.
  */
-function trustProxy(value: string | undefined): boolean | number | string[] {
+function trustProxy(value: string | undefined): boolean | string[] | ((addr: string, hop: number) => boolean) {
   if (!value || value === 'false') return false;
   if (value === 'true') return true;
-  if (/^d+$/.test(value)) return Number(value);
+  if (/^d+$/.test(value)) {
+    const hops = Number(value);
+    return (_addr, hop) => hop < hops;
+  }
   return value.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
