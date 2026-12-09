@@ -14,6 +14,7 @@ import {
   updateSettings,
 } from '../../events/service';
 import { HttpError, requireStaff } from '../../http/auth';
+import { safeEqualHash, sha256 } from '../../lib/crypto';
 import { missLimiter } from '../../http/missLimiter';
 import { isLocalRequest, isSameComputer, lanAddresses } from '../../lib/lanAddresses';
 import type { MeetdoModule } from '../types';
@@ -36,7 +37,11 @@ export const eventsModule: MeetdoModule = {
   routes(app, ctx) {
     app.post('/api/events', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
       const body = createEventSchema.parse(req.body);
-      if (ctx.config.createPassword && body.password !== ctx.config.createPassword)
+      // Constant-time, so response timing does not give the password away a character at a time.
+      if (
+        ctx.config.createPassword &&
+        !safeEqualHash(body.password ?? '', sha256(ctx.config.createPassword))
+      )
         throw new HttpError(401, 'This server needs a password to create events.');
       return createEvent(ctx, body.title);
     });
