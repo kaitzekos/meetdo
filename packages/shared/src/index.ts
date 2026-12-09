@@ -7,3 +7,4 @@ export * from './polls';
 export * from './quiz';
 export * from './publicUrl';
 export * from './joinAddress';
+export * from './meetingLink';
