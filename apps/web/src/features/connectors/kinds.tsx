@@ -176,6 +176,76 @@ export const connectorKinds: ConnectorKindUi[] = [
       </ol>
     ),
   },
+  {
+    kind: 'teams-graph',
+    title: 'Microsoft Teams (Graph)',
+    blurb: 'Microsoft Graph sends each Teams meeting chat message here. Needs a Microsoft Entra app with admin consent.',
+    fields: [
+      { key: 'tenantId', label: 'Directory (tenant) id', required: true, hint: 'Entra admin center → App registrations → your app → Overview.' },
+      { key: 'clientId', label: 'Application (client) id', required: true },
+      { key: 'clientSecret', label: 'Client secret value', secret: true, required: true, hint: 'Certificates & secrets → New client secret. Copy the Value, not the Secret ID.' },
+      { key: 'chatId', label: 'Meeting chat id', required: true, hint: 'Looks like 19:meeting_…@thread.v2. See the steps below.' },
+      { key: 'certificatePem', label: 'Encryption certificate (optional, PEM)', hint: 'With the key below, messages arrive encrypted in the notification instead of being fetched one by one.' },
+      { key: 'privateKeyPem', label: 'Certificate private key (optional, PEM)', secret: true },
+    ],
+    setup: ({ connectorId, origin }) => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          The server needs <strong>PUBLIC_URL</strong> set to its public https address. meetdo registers this webhook with Microsoft by itself:
+          <div className="mt-2">
+            <LinkRow label="Webhook URL" url={`${origin}/hooks/teams/${connectorId}`} hint="If this is not the PUBLIC_URL address, Microsoft cannot reach it." />
+          </div>
+        </li>
+        <li>
+          In the Entra admin center, register an app, add the Microsoft Graph <strong>application</strong> permission <strong>Chat.Read.All</strong> and
+          press <strong>Grant admin consent</strong>.
+        </li>
+        <li>
+          Reading chats with application permissions is a Teams protected API: request access from Microsoft at{' '}
+          <a className="underline" href="https://aka.ms/teamsgraph/requestaccess" target="_blank" rel="noreferrer">
+            aka.ms/teamsgraph/requestaccess
+          </a>{' '}
+          and wait for approval before the event.
+        </li>
+        <li>
+          Find the meeting chat id: open the meeting in Teams on the web, open its chat, and copy the part of the address that starts with{' '}
+          <code>19:meeting_</code> and ends with <code>@thread.v2</code> (decode <code>%3a</code> to <code>:</code> and <code>%40</code> to <code>@</code>).
+          The meeting join link contains the same id. The organizer can also run{' '}
+          <code>GET /me/onlineMeetings?$filter=JoinWebUrl eq '&#123;join link&#125;'</code> in Graph Explorer and copy <code>chatInfo.threadId</code>.
+        </li>
+        <li>Save. This card shows Connected once Microsoft accepts the subscription, and Receiving when the first chat message arrives.</li>
+      </ol>
+    ),
+  },
+  {
+    kind: 'facebook',
+    title: 'Facebook Live',
+    blurb: 'Reads comments on a live video on your Facebook Page as they are posted.',
+    fields: [
+      {
+        key: 'pageAccessToken',
+        label: 'Page access token',
+        secret: true,
+        required: true,
+        hint: 'A long-lived Page token with pages_read_engagement and pages_read_user_content.',
+      },
+      { key: 'liveVideoId', label: 'Live video id', required: true, hint: 'The id of the live video object, not the post id. See the steps below.' },
+    ],
+    setup: () => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          Create a Meta app, add the permissions <strong>pages_read_engagement</strong> and <strong>pages_read_user_content</strong>, and get a
+          long-lived <strong>Page</strong> access token for the Page that goes live. Without App Review this only works for people with a role on the app.
+        </li>
+        <li>
+          Find the live video id: once the live video is created (it can be scheduled), open Graph API Explorer with the Page token and run{' '}
+          <code>GET /&#123;page-id&#125;/live_videos?fields=id,title,status</code>. Copy the <code>id</code> of your broadcast.
+        </li>
+        <li>Paste the token and id here and save. meetdo streams new comments and falls back to polling if streaming is not available.</li>
+        <li className="text-ink-2">If the card says the token was rejected, generate a fresh Page token and update this source.</li>
+      </ol>
+    ),
+  },
 ];
 
 export const kindTitle = (kind: string) => connectorKinds.find((k) => k.kind === kind)?.title ?? kind;
