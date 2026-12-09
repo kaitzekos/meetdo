@@ -60,19 +60,21 @@ On Windows PowerShell, set the variables with `$env:BOT_WORKER_SECRET='your-secr
 ### One-shot mode
 
 With `BOT_JOB` set to a job as JSON, the worker runs that one bot and exits when it leaves. This is how meetdo starts bots
-on Fly.io (`BOT_RUNNER=fly`).
+on Fly.io: with `BOT_RUNNER=fly`, each bot gets its own Machine that destroys itself afterwards. See
+[Deploy on Fly.io](../deploy/fly.md#meeting-bots-on-flyio).
 
 ## Settings
 
 On the meetdo server:
 
-| Variable            | What it does                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------- |
-| `BOT_RUNNER`        | `off` (default), `worker` or `fly`                                                  |
-| `BOT_WORKER_URL`    | Address of the worker, for `worker`                                                 |
-| `BOT_WORKER_SECRET` | Shared secret, for `worker`                                                         |
-| `MAX_BOTS`          | Bots in meetings at once across all events. Default 2                               |
-| `BOT_CALLBACK_URL`  | Address bots use to reach meetdo. Default: `PUBLIC_URL`, or `http://127.0.0.1:PORT` |
+| Variable                       | What it does                                                                        |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| `BOT_RUNNER`                   | `off` (default), `worker` or `fly`                                                  |
+| `BOT_WORKER_URL`               | Address of the worker, for `worker`                                                 |
+| `BOT_WORKER_SECRET`            | Shared secret, for `worker`                                                         |
+| `MAX_BOTS`                     | Bots in meetings at once across all events. Default 2                               |
+| `BOT_FLY_APP`, `FLY_API_TOKEN` | For `fly`: the Fly app bots run in and a deploy token for it                        |
+| `BOT_CALLBACK_URL`             | Address bots use to reach meetdo. Default: `PUBLIC_URL`, or `http://127.0.0.1:PORT` |
 
 On the worker:
 
