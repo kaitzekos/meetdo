@@ -156,6 +156,7 @@ function ConnectorCard({
             last message {ago(c.lastMessageAt, now)}
           </p>
           {c.statusDetail && <p className="mt-1 text-sm font-bold">{c.statusDetail}</p>}
+          {kind?.card && <div className="mt-2">{kind.card(c)}</div>}
           {stuck && !check.result && (
             <p className="mt-1 text-sm text-ink-2">
               Nothing has arrived yet. Press Test connection to see what is missing.
@@ -178,7 +179,7 @@ function ConnectorCard({
               )
             }
           >
-            {c.enabled ? 'Turn off' : 'Turn on'}
+            {c.enabled ? (kind?.toggle?.off ?? 'Turn off') : (kind?.toggle?.on ?? 'Turn on')}
           </button>
           <ConfirmButton
             label="Remove"
@@ -375,6 +376,7 @@ function AddConnector({
           )}
         </div>
       ))}
+      {ui.preview?.(values)}
       {ui.needs?.includes('public-url') && address.problem && (
         <PublicAddressNotice problem={address.problem} />
       )}

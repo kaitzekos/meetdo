@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { trustProxy } from './config';
+import { botRunner, trustProxy } from './config';
 
 describe('TRUST_PROXY', () => {
   it('defaults to not trusting forwarded headers', () => {
@@ -15,5 +15,14 @@ describe('TRUST_PROXY', () => {
     expect(trustProxy('10.0.0.0/8, ::1')).toEqual(['10.0.0.0/8', '::1']);
     expect(() => trustProxy('loopback')).toThrow(/TRUST_PROXY/);
     expect(() => trustProxy('10.0.0.0/40')).toThrow(/TRUST_PROXY/);
+  });
+});
+
+describe('BOT_RUNNER', () => {
+  it('is off unless set to worker or fly', () => {
+    expect(botRunner(undefined)).toBe('off');
+    expect(botRunner(' worker ')).toBe('worker');
+    expect(botRunner('fly')).toBe('fly');
+    expect(() => botRunner('docker')).toThrow(/BOT_RUNNER/);
   });
 });

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { LinkRow } from '../../components/CopyButton';
+import { BotSteps, MeetingLinkPreview } from './BotSteps';
+import type { ConnectorView } from './hooks';
 
 export interface ConnectorField {
   key: string;
@@ -15,7 +17,7 @@ export type ConnectorNeed = 'public-url' | 'extension' | 'bot';
 export const needText: Record<ConnectorNeed, string> = {
   'public-url': 'Needs a public https address',
   extension: 'Needs the browser extension',
-  bot: 'Needs the bot running',
+  bot: 'Needs the bot worker on the server',
 };
 
 export interface ConnectorKindUi {
@@ -29,6 +31,12 @@ export interface ConnectorKindUi {
   liveTested?: string;
   /** Kept so existing sources still render, but no longer offered for new ones. */
   hidden?: boolean;
+  /** Shown under the fields while they are being filled in. */
+  preview?(values: Record<string, string>): ReactNode;
+  /** Extra live detail on the source's card. */
+  card?(c: ConnectorView): ReactNode;
+  /** Words for the card's on/off button, when "Turn on" and "Turn off" would be unclear. */
+  toggle?: { on: string; off: string };
   /** Setup steps shown after creation (and on the connector card). */
   setup(args: {
     connectorId: string;
@@ -62,6 +70,46 @@ const ingestSetup = (
 
 /** Connector types the dashboard can set up. Feature modules append their own entries. */
 export const connectorKinds: ConnectorKindUi[] = [
+  {
+    kind: 'meeting-bot',
+    needs: ['bot'],
+    title: 'Meeting bot',
+    blurb:
+      'Paste a Google Meet, Teams or Zoom link. A bot joins under its own name, the host lets it in, and it reads the chat. It never talks or posts.',
+    fields: [
+      {
+        key: 'url',
+        label: 'Meeting link',
+        required: true,
+        hint: 'The invite link people use to join.',
+      },
+      {
+        key: 'botName',
+        label: 'Bot name (optional)',
+        hint: 'What everyone sees in the participant list. Default: meetdo chat reader.',
+      },
+    ],
+    preview: (values) => <MeetingLinkPreview url={values.url ?? ''} />,
+    card: (c) => <BotSteps c={c} />,
+    toggle: { on: 'Send the bot again', off: 'Make the bot leave' },
+    setup: () => (
+      <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <li>The bot is on its way. This card shows each step as it happens.</li>
+        <li>
+          When it reaches <strong>Waiting to be let in</strong>, admit it from the meeting’s waiting
+          room or lobby, like any guest.
+        </li>
+        <li>
+          Tell people the bot is reading the chat. It turns itself off when the meeting ends or
+          someone removes it.
+        </li>
+        <li className="text-ink-2">
+          Zoom only lets the bot into meetings on the Zoom account its keys belong to. For anyone
+          else’s Zoom meeting, use Zoom RTMS.
+        </li>
+      </ol>
+    ),
+  },
   {
     kind: 'zoom-webhook',
     needs: ['public-url'],
@@ -518,6 +566,7 @@ export const connectorKinds: ConnectorKindUi[] = [
 ];
 
 const ORDER = [
+  'meeting-bot',
   'zoom-rtms',
   'zoom-webhook',
   'extension',

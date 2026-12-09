@@ -44,6 +44,16 @@ export interface PullConnectorDriver {
     eventId: string,
     config: Record<string, unknown>,
   ): { stop(): void };
+  /**
+   * Called instead of start() when the server boots and finds the connector enabled. Drivers whose
+   * work outlives the server (a bot in a meeting) take that work back over here instead of starting again.
+   */
+  resume?(
+    ctx: AppContext,
+    connectorId: string,
+    eventId: string,
+    config: Record<string, unknown>,
+  ): { stop(): void };
   /** "Test connection": one cheap call that says whether these details will work, without starting the driver. */
   check?(ctx: AppContext, config: Record<string, unknown>): Promise<CheckResult>;
 }
@@ -51,7 +61,8 @@ const drivers = new Map<string, PullConnectorDriver>();
 const running = new Map<string, { stop(): void }>();
 export const registerPullDriver = (d: PullConnectorDriver) => drivers.set(d.kind, d);
 
-function syncDriver(ctx: AppContext, connectorId: string) {
+/** Stops a connector's driver and starts it again if the connector is enabled. */
+export function syncDriver(ctx: AppContext, connectorId: string, boot = false) {
   running.get(connectorId)?.stop();
   running.delete(connectorId);
   const row = getConnector(ctx, connectorId);
@@ -59,7 +70,8 @@ function syncDriver(ctx: AppContext, connectorId: string) {
   const driver = drivers.get(row.kind);
   if (!driver) return;
   try {
-    running.set(connectorId, driver.start(ctx, row.id, row.eventId, readConfig(ctx, row)));
+    const start = (boot && driver.resume ? driver.resume : driver.start).bind(driver);
+    running.set(connectorId, start(ctx, row.id, row.eventId, readConfig(ctx, row)));
   } catch (err) {
     setStatus(ctx, row.id, 'error', err instanceof Error ? err.message : 'Failed to start');
   }
@@ -103,7 +115,7 @@ export const connectorsModule: MeetdoModule = {
     setInterval(() => checkQuietConnectors(ctx), 5_000).unref();
     // Resume pull connectors after a restart.
     const rows = ctx.db.select().from(connectors).where(eq(connectors.enabled, true)).all();
-    for (const r of rows) syncDriver(ctx, r.id);
+    for (const r of rows) syncDriver(ctx, r.id, true);
   },
   snapshot(ctx, session) {
     return session.role ? { connectors: listConnectors(ctx, session.eventId) } : undefined;
