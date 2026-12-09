@@ -40,6 +40,9 @@ export const setAiQueue = (q: AiQueue | null) => {
   aiQueue = q;
 };
 
+/** Messages with real words and no links are worth an AI look when the rules find no name. */
+const worthAskingAi = (text: string) => text.length <= 300 && !/https?:\/\/|www\./i.test(text) && /\p{L}{2,}/u.test(text);
+
 // ---------- reads ----------
 
 export const getRound = (ctx: AppContext, roundId: string) =>
@@ -284,6 +287,13 @@ export function submitFromMessage(ctx: AppContext, eventId: string, msg: RawMess
   const id = newId();
   const base = { id, rawMessageId: msg.id, roundId: round.id, candidate, createdAt: ctx.now() };
 
+  if (!candidate && aiQueue && worthAskingAi(msg.text)) {
+    // The rules saw no plain name ("Priya for sure", "the host of that podcast"); let the AI read it.
+    ctx.db.insert(submissions).values({ ...base, status: 'pending', confidence: 0, reason: 'waiting for AI' }).run();
+    aiQueue.enqueue({ submissionId: id, roundId: round.id, eventId, text: msg.text, candidate: null });
+    publish(ctx, eventId, round.id);
+    return true;
+  }
   if (!candidate) {
     ctx.db.insert(submissions).values({ ...base, status: 'ignored', reason: 'not a nomination', decidedBy: 'rule' }).run();
     publish(ctx, eventId, round.id);
