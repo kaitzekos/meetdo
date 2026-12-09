@@ -4,6 +4,7 @@ import { enterpriseConnectorsModule } from './enterpriseConnectors';
 import { eventsModule } from './events';
 import { nominationsModule } from './nominations';
 import { pullConnectorsModule } from './pullConnectors';
+import { qaModule } from './qa';
 import type { MeetdoModule } from './types';
 
 /**
@@ -17,5 +18,6 @@ export const modules: MeetdoModule[] = [
   enterpriseConnectorsModule,
   connectorsModule,
   aiModule,
+  qaModule,
   nominationsModule,
 ];

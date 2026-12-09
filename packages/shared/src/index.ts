@@ -1,3 +1,4 @@
 export * from './chat';
 export * from './nominations';
 export * from './events';
+export * from './qa';
