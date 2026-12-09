@@ -204,6 +204,14 @@ docker compose up -d
 
 Open **http://localhost:3000** and choose **Host an event**. Your data is kept in the `meetdo-data` volume.
 
+Or run the published image without downloading the code:
+
+```bash
+docker run -d --name meetdo --restart unless-stopped -p 3000:3000 -v meetdo-data:/data ghcr.io/kaitzekos/meetdo:latest
+```
+
+Use a version tag such as `ghcr.io/kaitzekos/meetdo:0.1.0` to stay on one release. To change settings, add `--env-file .env` with your own copy of [`.env.example`](.env.example).
+
 Guides: [Docker](docs/deploy/docker.md) (backups and upgrades) · [Railway](docs/deploy/railway.md) · [Fly.io](docs/deploy/fly.md) · [Cloudflare Tunnel](docs/deploy/cloudflare-tunnel.md) (a public HTTPS address without opening ports)
 
 ### With Node.js
