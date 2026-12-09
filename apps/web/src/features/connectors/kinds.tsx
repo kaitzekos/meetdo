@@ -9,12 +9,26 @@ export interface ConnectorField {
   required?: boolean;
 }
 
+/** Something outside meetdo a source cannot work without. Shown on the picker so nobody is surprised later. */
+export type ConnectorNeed = 'public-url' | 'extension' | 'bot';
+
+export const needText: Record<ConnectorNeed, string> = {
+  'public-url': 'Needs a public https address',
+  extension: 'Needs the browser extension',
+  bot: 'Needs the bot running',
+};
+
 export interface ConnectorKindUi {
   kind: string;
   title: string;
   /** One line on when to use it. */
   blurb: string;
   fields: ConnectorField[];
+  needs?: ConnectorNeed[];
+  /** Date (YYYY-MM-DD) this source last received real chat in a live test. Unset: never tested against the real platform. */
+  liveTested?: string;
+  /** Kept so existing sources still render, but no longer offered for new ones. */
+  hidden?: boolean;
   /** Setup steps shown after creation (and on the connector card). */
   setup(args: { connectorId: string; eventId: string; ingestToken?: string; origin: string }): ReactNode;
 }
@@ -35,6 +49,7 @@ const ingestSetup = (args: { eventId: string; ingestToken?: string; origin: stri
 export const connectorKinds: ConnectorKindUi[] = [
   {
     kind: 'zoom-webhook',
+    needs: ['public-url'],
     title: 'Zoom webhook',
     blurb: 'Zoom sends every webinar or meeting chat message here as it happens. Best for Zoom webinars.',
     fields: [{ key: 'secretToken', label: 'Secret token from your Zoom app', secret: true, required: true, hint: 'Zoom Marketplace → your app → Features → Access → Secret Token.' }],
@@ -61,6 +76,7 @@ export const connectorKinds: ConnectorKindUi[] = [
   },
   {
     kind: 'zoom-rtms',
+    needs: ['public-url'],
     title: 'Zoom RTMS',
     blurb: 'Zoom streams chat sent to Everyone in real time once the host starts the app in the meeting or webinar.',
     fields: [
@@ -97,6 +113,7 @@ export const connectorKinds: ConnectorKindUi[] = [
   },
   {
     kind: 'extension',
+    needs: ['extension'],
     title: 'Browser extension',
     blurb: 'Reads the chat panel in Zoom on the web, Google Meet, Microsoft Teams or Skool from an operator’s browser.',
     fields: [],
@@ -104,6 +121,8 @@ export const connectorKinds: ConnectorKindUi[] = [
   },
   {
     kind: 'zoom-bot',
+    needs: ['bot'],
+    hidden: true,
     title: 'Zoom panelist bot',
     blurb: 'A bot joins the webinar as a panelist and forwards the chat. Use it when the webhook is not available.',
     fields: [],
@@ -115,7 +134,7 @@ export const connectorKinds: ConnectorKindUi[] = [
     blurb: 'Reads the live chat of a YouTube stream with your own API key. Works for any public stream.',
     fields: [
       { key: 'videoId', label: 'Live video link or ID', required: true, hint: 'The watch, youtu.be or /live/ link of the stream.' },
-      { key: 'apiKey', label: 'YouTube Data API key', secret: true, hint: 'Google Cloud Console → APIs & Services → Credentials.' },
+      { key: 'apiKey', label: 'YouTube Data API key', secret: true, hint: 'Google Cloud Console → APIs & Services → Credentials. Needed unless you add an OAuth token below.' },
       { key: 'oauthToken', label: 'OAuth access token (optional)', secret: true, hint: 'Only for private or members-only chats. Google tokens expire after about an hour.' },
       { key: 'pollSeconds', label: 'Seconds between checks (optional, default 5)', hint: 'Raise it for long streams so the daily quota lasts.' },
     ],
@@ -190,7 +209,7 @@ export const connectorKinds: ConnectorKindUi[] = [
     title: 'Restream',
     blurb: 'One connection for every chat Restream collects: YouTube, Twitch, Facebook, LinkedIn, X, Kick and more.',
     fields: [
-      { key: 'accessToken', label: 'Access token', secret: true, hint: 'Lasts one hour. Add the refresh token and app details below so meetdo can renew it.' },
+      { key: 'accessToken', label: 'Access token', secret: true, hint: 'Lasts one hour. Add the refresh token and app details below so meetdo can renew it. You need the access token, the refresh token, or both.' },
       { key: 'refreshToken', label: 'Refresh token', secret: true },
       { key: 'clientId', label: 'Client ID of your Restream app' },
       { key: 'clientSecret', label: 'Client secret of your Restream app', secret: true },
@@ -214,6 +233,7 @@ export const connectorKinds: ConnectorKindUi[] = [
   },
   {
     kind: 'teams-graph',
+    needs: ['public-url'],
     title: 'Microsoft Teams (Graph)',
     blurb: 'Microsoft Graph sends each Teams meeting chat message here. Needs a Microsoft Entra app with admin consent.',
     fields: [
@@ -283,5 +303,10 @@ export const connectorKinds: ConnectorKindUi[] = [
     ),
   },
 ];
+
+const ORDER = ['zoom-rtms', 'zoom-webhook', 'extension', 'teams-graph', 'youtube', 'discord', 'twitch', 'restream', 'facebook'];
+/** Sources offered for new connections, priority platforms first. */
+export const offeredKinds = () =>
+  connectorKinds.filter((k) => !k.hidden).sort((a, b) => (ORDER.indexOf(a.kind) + 1 || 99) - (ORDER.indexOf(b.kind) + 1 || 99));
 
 export const kindTitle = (kind: string) => connectorKinds.find((k) => k.kind === kind)?.title ?? kind;
