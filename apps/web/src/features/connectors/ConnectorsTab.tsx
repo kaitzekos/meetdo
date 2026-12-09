@@ -1,4 +1,4 @@
-import { Plug, Trash2 } from 'lucide-react';
+import { Plug, PlugZap, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { ErrorText } from '../../components/ErrorText';
@@ -9,7 +9,13 @@ import { useAction } from '../../lib/useAction';
 import { useRefocusList } from '../../lib/useRefocus';
 import type { AdminTab, StaffSession } from '../../modules/types';
 import { useConnectors, useNow, statusText, type ConnectorView } from './hooks';
-import { connectorKinds, kindTitle } from './kinds';
+import {
+  CheckResultLine,
+  PublicAddressNotice,
+  usePublicAddress,
+  type CheckResult,
+} from './CheckResult';
+import { connectorKinds, kindTitle, needText, offeredKinds, type ConnectorKindUi } from './kinds';
 
 /** One line across the top of the dashboard: is chat flowing in? */
 export function ConnectorTicker({ session }: { session: StaffSession }) {
@@ -79,19 +85,63 @@ function StatusInk({ status }: { status: string }) {
   return <span aria-hidden className="size-2.5 border-2 border-dashed border-rule" />;
 }
 
+/** Seconds after which a source that has never received anything gets a nudge. */
+const STUCK_MS = 2 * 60_000;
+
+/** Runs a Test connection and keeps its answer; any change to what was tested clears it. */
+function useCheck(run: () => Promise<CheckResult>, resetKey: string) {
+  const [answer, setAnswer] = useState<{ key: string; result: CheckResult } | null>(null);
+  const a = useAction();
+  const result = answer?.key === resetKey ? answer.result : null;
+  return {
+    result,
+    busy: a.busy,
+    error: a.error,
+    test: () => a.run(async () => setAnswer({ key: resetKey, result: await run() })),
+  };
+}
+
+function TestButton({ check, small }: { check: ReturnType<typeof useCheck>; small?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`btn ${small ? 'btn-sm' : ''}`}
+      aria-disabled={check.busy}
+      onClick={() => {
+        if (!check.busy) void check.test();
+      }}
+    >
+      <PlugZap size={small ? 16 : 18} aria-hidden />
+      {check.busy ? 'Testing…' : 'Test connection'}
+    </button>
+  );
+}
+
 function ConnectorCard({
   c,
   session,
   now,
+  address,
   onLeave,
 }: {
   c: ConnectorView;
   session: StaffSession;
   now: number;
+  address: ReturnType<typeof usePublicAddress>;
   onLeave(): void;
 }) {
   const kind = connectorKinds.find((k) => k.kind === c.kind);
   const a = useAction();
+  const check = useCheck(
+    () =>
+      api<CheckResult>(`/api/connectors/${c.id}/check`, {
+        body: { origin: window.location.origin },
+        token: session.token,
+      }),
+    c.id,
+  );
+  const stuck =
+    c.enabled && !c.lastMessageAt && c.status === 'idle' && now - c.createdAt > STUCK_MS;
   return (
     <li
       className={`ticket flex flex-col gap-3 p-4 ${c.enabled ? '' : 'opacity-70'}`}
@@ -106,8 +156,14 @@ function ConnectorCard({
             last message {ago(c.lastMessageAt, now)}
           </p>
           {c.statusDetail && <p className="mt-1 text-sm font-bold">{c.statusDetail}</p>}
+          {stuck && !check.result && (
+            <p className="mt-1 text-sm text-ink-2">
+              Nothing has arrived yet. Press Test connection to see what is missing.
+            </p>
+          )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <TestButton check={check} small />
           <button
             type="button"
             className="btn btn-sm"
@@ -139,6 +195,11 @@ function ConnectorCard({
           />
         </div>
       </div>
+      <div aria-live="polite">{check.result && <CheckResultLine result={check.result} />}</div>
+      <ErrorText>{check.error}</ErrorText>
+      {kind?.needs?.includes('public-url') && address.problem && c.enabled && (
+        <PublicAddressNotice problem={address.problem} />
+      )}
       {kind && (
         <details>
           <summary className="cursor-pointer font-bold">Setup steps</summary>
@@ -156,8 +217,36 @@ function ConnectorCard({
   );
 }
 
-function AddConnector({ session }: { session: StaffSession }) {
-  const [kind, setKind] = useState(connectorKinds[0]!.kind);
+function KindOption({ k }: { k: ConnectorKindUi }) {
+  return (
+    <span>
+      <span className="block font-bold">{k.title}</span>
+      <span className="block text-sm text-ink-2">{k.blurb}</span>
+      <span className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+        {k.needs?.map((n) => (
+          <span key={n} className="line-hair px-1.5 py-0.5">
+            {needText[n]}
+          </span>
+        ))}
+        {k.liveTested ? (
+          <span className="line-live px-1.5 py-0.5 font-bold">Tested live {k.liveTested}</span>
+        ) : (
+          <span className="py-0.5 text-ink-2">Not tested live yet</span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function AddConnector({
+  session,
+  address,
+}: {
+  session: StaffSession;
+  address: ReturnType<typeof usePublicAddress>;
+}) {
+  const offered = offeredKinds();
+  const [kind, setKind] = useState(offered[0]!.kind);
   const [label, setLabel] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<{ id: string; kind: string; ingestToken: string } | null>(
@@ -173,6 +262,14 @@ function AddConnector({ session }: { session: StaffSession }) {
     moveFocus.current = false;
     heading.current?.focus();
   }, [created]);
+  const check = useCheck(
+    () =>
+      api<CheckResult>(`/api/events/${session.eventId}/connectors/check`, {
+        body: { kind, config: values, origin: window.location.origin },
+        token: session.token,
+      }),
+    `${kind}\n${JSON.stringify(values)}`,
+  );
 
   if (created) {
     const createdUi = connectorKinds.find((k) => k.kind === created.kind)!;
@@ -226,7 +323,7 @@ function AddConnector({ session }: { session: StaffSession }) {
       </h3>
       <fieldset className="flex flex-col gap-2">
         <legend className="label">Where does the chat happen?</legend>
-        {connectorKinds.map((k) => (
+        {offered.map((k) => (
           <label
             key={k.kind}
             className={`flex cursor-pointer gap-3 p-3 ${kind === k.kind ? 'line-live bg-wash' : 'line-hair'}`}
@@ -239,10 +336,7 @@ function AddConnector({ session }: { session: StaffSession }) {
               onChange={() => setKind(k.kind)}
               className="mt-1 accent-[var(--pink-text)]"
             />
-            <span>
-              <span className="block font-bold">{k.title}</span>
-              <span className="block text-sm text-ink-2">{k.blurb}</span>
-            </span>
+            <KindOption k={k} />
           </label>
         ))}
       </fieldset>
@@ -281,11 +375,18 @@ function AddConnector({ session }: { session: StaffSession }) {
           )}
         </div>
       ))}
-      <button type="submit" className="btn btn-pink self-start" aria-disabled={a.busy}>
-        <Plug size={18} aria-hidden />
-        {a.busy ? 'Adding…' : 'Add chat source'}
-      </button>
-      <ErrorText>{a.error}</ErrorText>
+      {ui.needs?.includes('public-url') && address.problem && (
+        <PublicAddressNotice problem={address.problem} />
+      )}
+      <div aria-live="polite">{check.result && <CheckResultLine result={check.result} />}</div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-pink" aria-disabled={a.busy}>
+          <Plug size={18} aria-hidden />
+          {a.busy ? 'Adding…' : 'Add chat source'}
+        </button>
+        <TestButton check={check} />
+      </div>
+      <ErrorText>{a.error ?? check.error}</ErrorText>
     </form>
   );
 }
@@ -295,6 +396,7 @@ function ConnectorsTab({ session }: { session: StaffSession }) {
   const now = useNow();
   // A removed source leaves the list; focus goes to the card now in its place.
   const { ref, leave } = useRefocusList<HTMLElement>(list.map((c) => c.id));
+  const address = usePublicAddress();
   return (
     <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
       <section ref={ref}>
@@ -311,6 +413,7 @@ function ConnectorsTab({ session }: { session: StaffSession }) {
                 c={c}
                 session={session}
                 now={now}
+                address={address}
                 onLeave={() => leave(c.id, i)}
               />
             ))}
@@ -322,7 +425,7 @@ function ConnectorsTab({ session }: { session: StaffSession }) {
           </p>
         )}
       </section>
-      <AddConnector session={session} />
+      <AddConnector session={session} address={address} />
     </div>
   );
 }
