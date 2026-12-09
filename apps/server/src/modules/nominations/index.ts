@@ -3,6 +3,8 @@ import { roundStates } from '@meetdo/shared';
 import { getEvent, getEventByCode, readSettings } from '../../events/service';
 import { ingestMessages } from '../../ingest/service';
 import { newId } from '../../lib/crypto';
+import { clientIp } from '../../http/clientIp';
+import { AudienceThrottle } from '../../nominations/audienceThrottle';
 import { HttpError, requireStaff } from '../../http/auth';
 import type { AppContext } from '../../context';
 import { registerNominationsRouter } from '../../nominations/router';
@@ -38,25 +40,7 @@ function staffForRound(ctx: AppContext, req: FastifyRequest, roundId: string) {
   return round;
 }
 
-/**
- * Throttle for audience nominations, kept outside the socket so reconnecting does not reset it:
- * one per device every 2s, and a generous per-IP ceiling (a whole venue can share one Wi-Fi address).
- */
-const lastByDevice = new Map<string, number>();
-const recentByIp = new Map<string, number[]>();
-function audienceSubmitAllowed(eventId: string, deviceId: string, ip: string, now: number): boolean {
-  const deviceKey = `${eventId}:${deviceId}`;
-  if (now - (lastByDevice.get(deviceKey) ?? 0) < 2_000) return false;
-  const ipKey = `${eventId}:${ip}`;
-  const recent = (recentByIp.get(ipKey) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= 600) return false;
-  recent.push(now);
-  recentByIp.set(ipKey, recent);
-  lastByDevice.set(deviceKey, now);
-  if (lastByDevice.size > 50_000) lastByDevice.clear();
-  if (recentByIp.size > 10_000) recentByIp.clear();
-  return true;
-}
+const throttle = new AudienceThrottle();
 
 /** The round the public board shows: the open one, else the most recently closed. */
 function publicRound(ctx: AppContext, eventId: string) {
@@ -74,13 +58,13 @@ export const nominationsModule: MeetdoModule = {
   /** Audience members on the meetdo page nominate through the same pipeline as chat (connector "meetdo"). */
   socket(socket, session, ctx) {
     const body = z.object({ text: z.string().trim().min(1).max(200), name: z.string().trim().max(80).optional() });
-    const ip = socket.handshake.address;
+    const ip = clientIp(socket.request, ctx.config.trustProxy);
     socket.on('nominations:submit', (raw: unknown, ack?: (r: { ok: boolean; error?: string }) => void) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const parsed = body.safeParse(raw);
       if (!parsed.success) return reply({ ok: false, error: 'Type a name first.' });
       const now = ctx.now();
-      if (!audienceSubmitAllowed(session.eventId, session.deviceId, ip, now))
+      if (!throttle.allow(session.eventId, session.deviceId, ip, now))
         return reply({ ok: false, error: 'One moment, then try again.' });
       const event = getEvent(ctx, session.eventId);
       if (!event || !readSettings(event).audienceNominations) return reply({ ok: false, error: 'Nominations from this page are off.' });
