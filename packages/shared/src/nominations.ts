@@ -51,3 +51,19 @@ export const aliasListSchema = z
   .string()
   .max(50_000)
   .describe('One nominee per line: "Canonical Name = alias one, alias two"');
+
+/** One chat message as the operator sees it in the audit list (newest first). */
+export interface SubmissionLogItem {
+  id: string;
+  status: SubmissionStatus | 'pending';
+  nomineeId: string | null;
+  nomineeName: string;
+  candidate: string | null;
+  senderName: string;
+  identityStrength: 'id' | 'email' | 'name';
+  connector: string;
+  text: string;
+  sentAt: number;
+  /** True for the one submission per participant that counts (their latest valid one). */
+  counted: boolean;
+}

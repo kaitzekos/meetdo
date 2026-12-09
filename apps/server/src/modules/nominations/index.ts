@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roundStates } from '@meetdo/shared';
+import { roundStates, type SubmissionLogItem } from '@meetdo/shared';
 import { getEvent, getEventByCode, readSettings } from '../../events/service';
 import { ingestMessages } from '../../ingest/service';
 import { newId } from '../../lib/crypto';
@@ -12,6 +12,7 @@ import {
   addAlias,
   addNominee,
   auditCsv,
+  auditLog,
   createRound,
   deleteRound,
   duplicateRound,
@@ -160,6 +161,29 @@ export const nominationsModule: MeetdoModule = {
       staffForRound(ctx, req, sub.roundId);
       removeSubmission(ctx, req.params.sid);
       return { ok: true };
+    });
+    /** Recent submissions, newest first, marking the one ballot per participant that counts. */
+    app.get<{ Params: { rid: string } }>('/api/rounds/:rid/submissions', async (req): Promise<SubmissionLogItem[]> => {
+      staffForRound(ctx, req, req.params.rid);
+      const log = auditLog(ctx, req.params.rid);
+      const counting = new Map<string, string>();
+      for (const s of log) if (s.status === 'valid') counting.set(s.senderKey, s.id);
+      return log
+        .slice(-500)
+        .reverse()
+        .map((s) => ({
+          id: s.id,
+          status: s.status as SubmissionLogItem['status'],
+          nomineeId: s.nomineeId,
+          nomineeName: s.nomineeName,
+          candidate: s.candidate,
+          senderName: s.senderName,
+          identityStrength: s.identityStrength as SubmissionLogItem['identityStrength'],
+          connector: s.connector,
+          text: s.text,
+          sentAt: s.sentAt,
+          counted: counting.get(s.senderKey) === s.id,
+        }));
     });
     app.get<{ Params: { rid: string } }>('/api/rounds/:rid/results.csv', async (req, reply) => {
       const round = staffForRound(ctx, req, req.params.rid);

@@ -1,0 +1,71 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import { deviceId } from './device';
+import type { Hello } from './types';
+
+export type LinkStatus = 'connecting' | 'live' | 'reconnecting' | 'failed';
+
+export interface LiveEvent {
+  socket: Socket | null;
+  status: LinkStatus;
+  error: string | null;
+  hello: Hello | null;
+}
+
+const errorText: Record<string, string> = {
+  'event-not-found': 'This event no longer exists.',
+  'bad-token': 'This staff link is not valid for the event. Ask the host for a fresh link.',
+  'bad-handshake': 'Could not join the event.',
+};
+
+/**
+ * One socket per screen. The server sends a full snapshot ("hello") on every connect,
+ * so a reconnect or refresh always lands on the true state with nothing counted twice.
+ */
+export function useLiveEvent(eventId: string | null | undefined, token?: string | null): LiveEvent {
+  const [state, setState] = useState<LiveEvent>({ socket: null, status: 'connecting', error: null, hello: null });
+  useEffect(() => {
+    if (!eventId) return;
+    const socket = io({
+      auth: { eventId, deviceId: deviceId(), token: token ?? null },
+      transports: ['websocket', 'polling'],
+    });
+
+    socket.on('hello', (hello: Hello | null) => {
+      if (!hello) return setState((s) => ({ ...s, status: 'failed', error: errorText['event-not-found']! }));
+      setState((s) => ({ ...s, hello, status: 'live', error: null }));
+    });
+    socket.on('connect', () => setState((s) => ({ ...s, socket, status: s.hello ? 'live' : 'connecting' })));
+    socket.on('disconnect', () => setState((s) => ({ ...s, status: 'reconnecting' })));
+    socket.on('connect_error', (err) => {
+      const fatal = err.message in errorText;
+      setState((s) => ({ ...s, status: fatal ? 'failed' : 'reconnecting', error: errorText[err.message] ?? null }));
+      if (fatal) socket.disconnect();
+    });
+    socket.on('event:settings', (settings: Hello['settings']) =>
+      setState((s) => (s.hello ? { ...s, hello: { ...s.hello, settings } } : s)),
+    );
+    socket.on('event:active', (activeItem: Hello['activeItem']) =>
+      setState((s) => (s.hello ? { ...s, hello: { ...s.hello, activeItem } } : s)),
+    );
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
+  }, [eventId, token]);
+
+  return state;
+}
+
+/** Subscribe to one server event for the life of the component. */
+export function useSocketEvent<T>(socket: Socket | null, name: string, handler: (payload: T) => void): void {
+  const onEvent = useEffectEvent(handler);
+  useEffect(() => {
+    if (!socket) return;
+    const fn = (payload: T) => onEvent(payload);
+    socket.on(name, fn);
+    return () => {
+      socket.off(name, fn);
+    };
+  }, [socket, name]);
+}
