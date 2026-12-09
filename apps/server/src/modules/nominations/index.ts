@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { roundStates } from '@meetdo/shared';
-import { getEventByCode } from '../../events/service';
+import { getEvent, getEventByCode, readSettings } from '../../events/service';
+import { ingestMessages } from '../../ingest/service';
+import { newId } from '../../lib/crypto';
 import { HttpError, requireStaff } from '../../http/auth';
 import type { AppContext } from '../../context';
 import { registerNominationsRouter } from '../../nominations/router';
@@ -48,6 +50,33 @@ export const nominationsModule: MeetdoModule = {
   name: 'nominations',
   start() {
     registerNominationsRouter();
+  },
+  /** Audience members on the meetdo page nominate through the same pipeline as chat (connector "meetdo"). */
+  socket(socket, session, ctx) {
+    const body = z.object({ text: z.string().trim().min(1).max(200), name: z.string().trim().max(80).optional() });
+    let last = 0;
+    socket.on('nominations:submit', (raw: unknown, ack?: (r: { ok: boolean; error?: string }) => void) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const parsed = body.safeParse(raw);
+      if (!parsed.success) return reply({ ok: false, error: 'Type a name first.' });
+      const now = ctx.now();
+      if (now - last < 2_000) return reply({ ok: false, error: 'One moment, then try again.' });
+      last = now;
+      const event = getEvent(ctx, session.eventId);
+      if (!event || !readSettings(event).audienceNominations) return reply({ ok: false, error: 'Nominations from this page are off.' });
+      if (!openRoundFor(ctx, event.id)) return reply({ ok: false, error: 'Nominations are closed right now.' });
+      ingestMessages(ctx, event.id, [
+        {
+          connector: 'meetdo',
+          platformMessageId: newId(),
+          senderId: session.deviceId,
+          senderName: parsed.data.name || 'Audience member',
+          text: parsed.data.text,
+          sentAt: now,
+        },
+      ]);
+      reply({ ok: true });
+    });
   },
   snapshot(ctx, session) {
     if (session.role) return { rounds: listRounds(ctx, session.eventId) };

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import path from 'node:path';
 
 function int(value: string | undefined, fallback: number): number {
@@ -24,14 +25,21 @@ function loadSecret(): string {
  * TRUST_PROXY: unset/false = use the socket address; true = trust every hop (only behind a proxy you control);
  * a number = trust that many hops; otherwise a comma list of proxy IPs/CIDRs.
  */
-function trustProxy(value: string | undefined): boolean | string[] | ((addr: string, hop: number) => boolean) {
+export function trustProxy(value: string | undefined): boolean | string[] | ((addr: string, hop: number) => boolean) {
   if (!value || value === 'false') return false;
   if (value === 'true') return true;
-  if (/^d+$/.test(value)) {
+  if (/^\d+$/.test(value)) {
     const hops = Number(value);
     return (_addr, hop) => hop < hops;
   }
-  return value.split(',').map((v) => v.trim()).filter(Boolean);
+  const list = value.split(',').map((v) => v.trim()).filter(Boolean);
+  for (const entry of list) {
+    const [ip, prefix] = entry.split('/');
+    const family = isIP(ip ?? '');
+    const prefixOk = prefix === undefined || (/^\d+$/.test(prefix) && Number(prefix) <= (family === 6 ? 128 : 32));
+    if (!family || !prefixOk) throw new Error(`TRUST_PROXY: "${entry}" is not an IP address or CIDR range`);
+  }
+  return list;
 }
 
 export const config = {
