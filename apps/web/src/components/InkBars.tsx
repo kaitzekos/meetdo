@@ -25,6 +25,8 @@ export function InkBars({
   rows,
   size = 'panel',
   showRank = false,
+  lead,
+  value,
   actions,
   below,
   emptyText = 'No nominations yet.',
@@ -32,6 +34,10 @@ export function InkBars({
   rows: InkRow[];
   size?: Size;
   showRank?: boolean;
+  /** Short tag printed before the name, such as an option letter. */
+  lead?: (row: InkRow) => ReactNode;
+  /** What to print at the end of the bar instead of the bare count. */
+  value?: (row: InkRow) => ReactNode;
   actions?: (row: InkRow) => ReactNode;
   /** Full-width content under a row, such as an inline editor. */
   below?: (row: InkRow) => ReactNode;
@@ -87,12 +93,13 @@ export function InkBars({
           <>
             <span className="flex min-w-0 items-baseline gap-3">
               {showRank && <span className="tnum w-6 shrink-0 text-right text-[0.8em] font-bold opacity-80">{i + 1}</span>}
+              {lead && <span className="shrink-0">{lead(row)}</span>}
               <span className={`truncate ${size === 'panel' ? 'font-bold' : 'display'}`} style={size === 'panel' ? undefined : { fontStretch: '100%', lineHeight: 1.05 }}>
                 {row.name}
               </span>
             </span>
             <span className={`tnum shrink-0 ${size === 'panel' ? 'font-bold' : 'display'}`} style={size === 'panel' ? undefined : { fontStretch: '100%' }}>
-              {row.count}
+              {value ? value(row) : row.count}
             </span>
           </>
         );

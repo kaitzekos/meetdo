@@ -59,6 +59,11 @@ export const polls = sqliteTable(
     /** JSON string[] (multiple choice options) */
     options: text('options').notNull().default('[]'),
     multiSelect: integer('multi_select', { mode: 'boolean' }).notNull().default(false),
+    /** Rating polls: the top of the scale (5 or 10). */
+    scale: integer('scale').notNull().default(5),
+    /** Keep results off audience screens until the poll closes. */
+    hideResults: integer('hide_results', { mode: 'boolean' }).notNull().default(false),
+    openedAt: integer('opened_at'),
     state: text('state', { enum: ['draft', 'open', 'closed'] }).notNull().default('draft'),
     position: integer('position').notNull().default(0),
     createdAt: createdAt(),
@@ -74,6 +79,8 @@ export const pollResponses = sqliteTable(
     deviceId: text('device_id').notNull(),
     /** JSON: number[] (option indexes) | string (text) | number (rating) */
     value: text('value').notNull(),
+    /** Open text: hidden by staff. */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index('poll_responses_poll_device_idx').on(t.pollId, t.deviceId)],
