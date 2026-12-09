@@ -1,0 +1,17 @@
+**/node_modules
+**/dist
+**/*.log
+.git
+.github
+.claude
+data
+*.db
+*.db-*
+.env
+.env.*
+coverage
+playwright-report
+test-results
+docs
+Dockerfile
+docker-compose.yml

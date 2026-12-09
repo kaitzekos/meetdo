@@ -1,0 +1,50 @@
+# meetdo with Docker Compose. See docs/deploy/docker.md.
+#   cp .env.example .env
+#   docker compose up -d
+# Optional services:
+#   docker compose --profile tunnel up -d     # public HTTPS URL through Cloudflare Tunnel
+#   docker compose --profile zoom-bot up -d   # Zoom panelist bot that reads meeting chat
+services:
+  meetdo:
+    image: ghcr.io/kaitzekos/meetdo:latest
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+    ports:
+      - '${MEETDO_PORT:-3000}:3000'
+    volumes:
+      - meetdo-data:/data
+
+  cloudflared:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - meetdo
+
+  zoom-bot:
+    profiles: [zoom-bot]
+    build: ./apps/zoom-bot
+    restart: unless-stopped
+    environment:
+      MEETDO_URL: ${MEETDO_URL:-http://meetdo:3000}
+      EVENT_ID: ${EVENT_ID:-}
+      INGEST_TOKEN: ${INGEST_TOKEN:-}
+      ZOOM_SDK_KEY: ${ZOOM_SDK_KEY:-}
+      ZOOM_SDK_SECRET: ${ZOOM_SDK_SECRET:-}
+      ZOOM_MEETING_NUMBER: ${ZOOM_MEETING_NUMBER:-}
+      ZOOM_PASSCODE: ${ZOOM_PASSCODE:-}
+      ZOOM_BOT_NAME: ${ZOOM_BOT_NAME:-}
+      ZOOM_ZAK: ${ZOOM_ZAK:-}
+    depends_on:
+      - meetdo
+
+volumes:
+  meetdo-data:
