@@ -33,6 +33,33 @@ describe('share publicly', () => {
       const server = (await app.inject({ method: 'GET', url: '/api/server' })).json();
       expect(server.publicUrl).toBeNull();
       expect(server.share).toEqual({ status: 'off', url: null, error: null });
+
+      // Sharing is server-wide: an admin on another device, or a visitor through a tunnel, cannot touch it.
+      const remote = await app.inject({
+        method: 'POST',
+        url: `/api/events/${event.id}/share`,
+        headers: { authorization: `Bearer ${event.adminToken}`, host: '192.168.1.20:3000' },
+        remoteAddress: '192.168.1.30',
+        payload: { action: 'stop' },
+      });
+      expect(remote.statusCode).toBe(403);
+      expect(remote.json().error).toMatch(/computer that meetdo runs on/);
+      const tunnelled = await app.inject({
+        method: 'POST',
+        url: `/api/events/${event.id}/share`,
+        headers: { authorization: `Bearer ${event.adminToken}`, host: 'abc.trycloudflare.com' },
+        payload: { action: 'stop' },
+      });
+      expect(tunnelled.statusCode).toBe(403);
+      const elsewhere = (
+        await app.inject({
+          method: 'GET',
+          url: '/api/server',
+          headers: { host: '192.168.1.20:3000' },
+          remoteAddress: '192.168.1.30',
+        })
+      ).json();
+      expect(elsewhere.share).toBeNull();
     } finally {
       await app.close();
     }

@@ -59,7 +59,7 @@ export const nominationsModule: MeetdoModule = {
   /** Audience members on the meetdo page nominate through the same pipeline as chat (connector "meetdo"). */
   socket(socket, session, ctx) {
     const body = z.object({ text: z.string().trim().min(1).max(200), name: z.string().trim().max(80).optional() });
-    const ip = clientIp(socket.request, ctx.config.trustProxy);
+    const ip = clientIp(socket.request, ctx.trustProxy ?? ctx.config.trustProxy);
     socket.on('nominations:submit', (raw: unknown, ack?: (r: { ok: boolean; error?: string }) => void) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const parsed = body.safeParse(raw);

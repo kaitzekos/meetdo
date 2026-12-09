@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HttpError, requireStaff } from '../../http/auth';
+import { isSameComputer } from '../../lib/lanAddresses';
 import type { MeetdoModule } from '../types';
 
 const shareSchema = z.object({ action: z.enum(['start', 'stop']) });
@@ -23,6 +24,9 @@ export const shareModule: MeetdoModule = {
               ? 'This server already has a public address (PUBLIC_URL).'
               : 'Sharing is turned off on this server (PUBLIC_SHARE=off).',
           );
+        // Sharing is server-wide, so it is only for the person at this computer, never for any event admin online.
+        if (!isSameComputer(req.ip, req.hostname))
+          throw new HttpError(403, 'Share publicly from the computer that meetdo runs on.');
         const { action } = shareSchema.parse(req.body);
         return action === 'start' ? ctx.share.start() : ctx.share.stop();
       },

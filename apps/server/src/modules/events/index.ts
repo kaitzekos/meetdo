@@ -15,7 +15,7 @@ import {
 } from '../../events/service';
 import { HttpError, requireStaff } from '../../http/auth';
 import { missLimiter } from '../../http/missLimiter';
-import { isLocalRequest, lanAddresses } from '../../lib/lanAddresses';
+import { isLocalRequest, isSameComputer, lanAddresses } from '../../lib/lanAddresses';
 import type { MeetdoModule } from '../types';
 
 const settingsPatch = z
@@ -50,7 +50,8 @@ export const eventsModule: MeetdoModule = {
         publicUrl,
         // Only for a host on this same computer using localhost, so the join link can point phones at the Wi-Fi address.
         lanAddresses: !publicUrl && isLocalRequest(req.ip, req.hostname) ? lanAddresses() : [],
-        share: ctx.share ? ctx.share.state : null,
+        // Only the person at this computer can share, so only they see the button.
+        share: ctx.share && isSameComputer(req.ip, req.hostname) ? ctx.share.state : null,
       };
     });
 

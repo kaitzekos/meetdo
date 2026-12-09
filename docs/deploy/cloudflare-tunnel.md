@@ -2,7 +2,7 @@
 
 Some chat connectors, such as the Zoom and Teams webhooks, need meetdo to be reachable on a public HTTPS address. If meetdo runs on a laptop or a server without a public IP, Cloudflare Tunnel gives it one. `cloudflared` makes an outbound connection to Cloudflare, so you do not need to open ports or set up certificates.
 
-The easiest way needs no setup at all: in the dashboard, open **Links and settings** and press **Share publicly**. meetdo starts a quick tunnel for you (it downloads `cloudflared` the first time, and the Docker image already has it) and switches every join link and QR code to the new address. Like any quick tunnel, the address changes each time you share.
+The easiest way needs no setup at all: on the computer meetdo runs on, in the dashboard, open **Links and settings** and press **Share publicly**. meetdo starts a quick tunnel for you (it downloads `cloudflared` the first time, and the Docker image already has it) and switches every join link and QR code to the new address. Like any quick tunnel, the address changes each time you share.
 
 To run a tunnel yourself, there are two ways.
 

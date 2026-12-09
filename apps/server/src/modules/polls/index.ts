@@ -55,7 +55,7 @@ export const pollsModule: MeetdoModule = {
     registerPollsRouter();
   },
   socket(socket, session, ctx) {
-    const ip = clientIp(socket.request, ctx.config.trustProxy);
+    const ip = clientIp(socket.request, ctx.trustProxy ?? ctx.config.trustProxy);
     socket.on('polls:respond', (raw: unknown, ack?: (r: { ok: boolean; answer?: PollAnswer; error?: string }) => void) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const parsed = answerBody.safeParse(raw);

@@ -42,7 +42,7 @@ export const qaModule: MeetdoModule = {
   socket(socket, session, ctx) {
     const ask = z.object({ text: z.string().trim().min(1).max(QUESTION_MAX), name: z.string().trim().max(80).optional() });
     const vote = z.object({ questionId: z.string().min(1).max(64) });
-    const ip = clientIp(socket.request, ctx.config.trustProxy);
+    const ip = clientIp(socket.request, ctx.trustProxy ?? ctx.config.trustProxy);
 
     socket.on('qa:ask', (raw: unknown, ack?: Ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};

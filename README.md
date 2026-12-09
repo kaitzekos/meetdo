@@ -231,7 +231,7 @@ npm start       # start it on http://localhost:3000
 Data is stored in `apps/server/data/`.
 
 > [!TIP]
-> **Want people to join from anywhere?** In the dashboard, open **Links and settings** and press **Share publicly**. meetdo gets a free `https://…trycloudflare.com` address from Cloudflare (no account needed), and every join link and QR code switches to it, the presenter screen included. The address lasts while meetdo keeps running and changes each time you share. For a permanent address, put meetdo on a server and set `PUBLIC_URL`.
+> **Want people to join from anywhere?** On the computer meetdo runs on, open the dashboard's **Links and settings** and press **Share publicly**. meetdo gets a free `https://…trycloudflare.com` address from Cloudflare (no account needed), and every join link and QR code switches to it, the presenter screen included. The address lasts while meetdo keeps running and changes each time you share. For a permanent address, put meetdo on a server and set `PUBLIC_URL`.
 >
 > Without sharing, `localhost` only works on your own computer, so meetdo puts your computer's Wi-Fi address (for example `http://192.168.1.20:3000`) in the join link instead. Phones on the same Wi-Fi can join that way.
 

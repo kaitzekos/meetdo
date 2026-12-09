@@ -20,18 +20,19 @@ export async function buildApp(opts: { config?: Config; db?: Db; logger?: boolea
   const share = config.shareEnabled
     ? new ShareTunnel({ port: config.port, findBinary: () => findCloudflared(config.dataDir) })
     : undefined;
+  // While sharing, visitors arrive through cloudflared on this computer. Trust its X-Forwarded-For then, so rate
+  // limits see each visitor's own address instead of one shared 127.0.0.1. Socket handlers get the same rule via ctx.
+  const trustProxy: Config['trustProxy'] =
+    config.trustProxy ||
+    ((addr: string, hop: number) => hop === 0 && share?.state.status === 'on' && LOOPBACK.test(addr));
   const app = Fastify({
     logger: opts.logger ?? { level: config.isProduction ? 'info' : 'warn' },
-    // While sharing, visitors arrive through cloudflared on this computer. Trust its X-Forwarded-For then, so rate
-    // limits see each visitor's own address instead of one shared 127.0.0.1.
-    trustProxy:
-      config.trustProxy ||
-      ((addr: string, hop: number) => hop === 0 && share?.state.status === 'on' && LOOPBACK.test(addr)),
+    trustProxy,
     bodyLimit: 1024 * 1024,
   });
 
   // Context is filled in once the hub exists (the bus needs the HTTP server).
-  const ctx = { config, db: opts.db ?? openDb(config.dbFile), now: () => Date.now(), share } as AppContext;
+  const ctx = { config, db: opts.db ?? openDb(config.dbFile), now: () => Date.now(), share, trustProxy } as AppContext;
   const { io, bus } = createHub(app.server, () => ctx, modules, config.isProduction ? false : true);
   ctx.bus = bus;
 

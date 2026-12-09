@@ -21,6 +21,8 @@ export interface AppContext {
   now: () => number;
   /** The "Share publicly" tunnel; absent in tests and when sharing is turned off. */
   share?: ShareTunnel;
+  /** The proxy trust Fastify uses, including the "Share publicly" tunnel; socket handlers must use the same. */
+  trustProxy?: Config['trustProxy'];
 }
 
 export const silentBroadcaster: Broadcaster = { toEvent() {}, toStaff() {} };

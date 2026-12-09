@@ -66,7 +66,7 @@ export const quizModule: MeetdoModule = {
   },
   socket(socket, session, ctx) {
     const own = (quizId: string) => getQuiz(ctx, quizId)?.eventId === session.eventId;
-    const ip = clientIp(socket.request, ctx.config.trustProxy);
+    const ip = clientIp(socket.request, ctx.trustProxy ?? ctx.config.trustProxy);
     socket.on('quiz:join', (raw: unknown, ack?: unknown) =>
       handle(ack, () => {
         const b = joinBody.safeParse(raw);
