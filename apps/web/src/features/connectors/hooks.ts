@@ -17,7 +17,7 @@ export interface ConnectorView {
 
 export function useConnectors(session: StaffSession) {
   const initial = (session.hello.modules.connectors as { connectors?: ConnectorView[] } | undefined)?.connectors ?? [];
-  const [list, setList] = useKeyedState<ConnectorView[]>(initial, session.hello);
+  const [list, setList] = useKeyedState<ConnectorView[]>(initial, session.hello.modules);
   useSocketEvent<ConnectorView[]>(session.live.socket, 'connectors:changed', setList);
   useSocketEvent<ConnectorView>(session.live.socket, 'connectors:status', (c) =>
     setList((l) => l.map((x) => (x.id === c.id ? c : x))),

@@ -6,7 +6,7 @@ import type { AudienceSession, StaffSession } from '../../modules/types';
 /** Every poll with full results, for the dashboard. */
 export function useStaffPolls(session: StaffSession) {
   const initial = (session.hello.modules.polls as { polls?: PollSummary[] } | undefined)?.polls ?? [];
-  const [polls, setPolls] = useKeyedState<PollSummary[]>(initial, session.hello);
+  const [polls, setPolls] = useKeyedState<PollSummary[]>(initial, session.hello.modules);
   useSocketEvent<PollSummary[]>(session.live.socket, 'polls:list', setPolls);
   return polls;
 }
@@ -14,7 +14,7 @@ export function useStaffPolls(session: StaffSession) {
 /** Visible polls and this device's answers, for the audience page and presenter. */
 export function usePublicPolls(session: AudienceSession) {
   const seed = (session.hello.modules.polls as PollsAudienceSnapshot | undefined) ?? { polls: [], mine: {} };
-  const [state, setState] = useKeyedState<PollsAudienceSnapshot>(seed, session.hello);
+  const [state, setState] = useKeyedState<PollsAudienceSnapshot>(seed, session.hello.modules);
   const socket = session.live.socket;
 
   useSocketEvent<PollSummary>(socket, 'polls:poll', (poll) =>

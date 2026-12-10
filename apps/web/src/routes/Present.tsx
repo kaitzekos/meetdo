@@ -44,7 +44,7 @@ function useIdleChrome() {
 export function Present() {
   const { code } = useParams();
   const { event, error, errorTitle } = useEventByCode(code);
-  const live = useLiveEvent(event?.id);
+  const live = useLiveEvent(event?.id, null, { resyncOnSwitch: true });
   const idle = useIdleChrome();
   const title = live.hello?.event.title ?? event?.title;
   useTitle(title ? `Presenter · ${title}` : 'Presenter · meetdo');
