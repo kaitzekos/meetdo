@@ -94,7 +94,7 @@ export function useTimeLeft(endsAt: number | undefined, offset: number) {
 export function useQuizzes(session: StaffSession) {
   const initial =
     (session.hello.modules.quiz as { quizzes?: QuizSummary[] } | undefined)?.quizzes ?? [];
-  const [quizzes, setQuizzes] = useKeyedState<QuizSummary[]>(initial, session.hello);
+  const [quizzes, setQuizzes] = useKeyedState<QuizSummary[]>(initial, session.hello.modules);
   useSocketEvent<QuizSummary[]>(session.live.socket, 'quiz:list', setQuizzes);
   return quizzes;
 }
