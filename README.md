@@ -194,7 +194,36 @@ What changed in each release is in the [changelog](CHANGELOG.md).
 
 meetdo is one small program. It runs on your computer or a server, and keeps everything in one database file.
 
-### With Docker (easiest)
+### Option 1: On your computer with Node.js (recommended)
+
+You'll need [Node.js](https://nodejs.org) 22 or newer (26 is what the project uses, see `.nvmrc`).
+
+**1. Install and start meetdo**
+
+```bash
+git clone https://github.com/kaitzekos/meetdo.git
+cd meetdo
+npm install     # download what meetdo needs
+npm run build   # prepare the app
+npm start       # start it on http://localhost:3000
+```
+
+**2. Host an event.** Open **http://localhost:3000** and choose **Host an event**.
+
+**3. Share it publicly.** In the dashboard, open **Links and settings** and press **Share publicly**.
+
+The first time, meetdo downloads Cloudflare's free tunnel program (`cloudflared`). That is normal and can take a minute. If your computer asks whether to allow it, allow it.
+
+**That's it.** meetdo gets a free `https://…trycloudflare.com` address from Cloudflare (no account needed), and every join link and QR code switches to it, the presenter screen included. People can now join from anywhere.
+
+Data is stored in `apps/server/data/`.
+
+> [!TIP]
+> The public address lasts while meetdo keeps running and changes each time you share. For a permanent address, put meetdo on a server and set `PUBLIC_URL`.
+>
+> Without sharing, `localhost` only works on your own computer, so meetdo puts your computer's Wi-Fi address (for example `http://192.168.1.20:3000`) in the join link instead. Phones on the same Wi-Fi can join that way.
+
+### Option 2: With Docker
 
 You'll need [Docker](https://docs.docker.com/get-docker/). Then run:
 
@@ -205,7 +234,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open **http://localhost:3000** and choose **Host an event**. Your data is kept in the `meetdo-data` volume.
+Open **http://localhost:3000** and choose **Host an event**. Your data is kept in the `meetdo-data` volume. **Share publicly** works here too, and the image already includes Cloudflare's tunnel program.
 
 Or run the published image without downloading the code:
 
@@ -216,25 +245,6 @@ docker run -d --name meetdo --restart unless-stopped -p 3000:3000 -v meetdo-data
 Use a version tag such as `ghcr.io/kaitzekos/meetdo:0.1.0` to stay on one release. To change settings, add `--env-file .env` with your own copy of [`.env.example`](.env.example).
 
 Guides: [Docker](docs/deploy/docker.md) (backups and upgrades) · [Railway](docs/deploy/railway.md) · [Fly.io](docs/deploy/fly.md) · [Cloudflare Tunnel](docs/deploy/cloudflare-tunnel.md) (a public HTTPS address without opening ports)
-
-### With Node.js
-
-You'll need [Node.js](https://nodejs.org) 22 or newer (26 is what the project uses, see `.nvmrc`).
-
-```bash
-git clone https://github.com/kaitzekos/meetdo.git
-cd meetdo
-npm ci          # download what meetdo needs
-npm run build   # prepare the app
-npm start       # start it on http://localhost:3000
-```
-
-Data is stored in `apps/server/data/`.
-
-> [!TIP]
-> **Want people to join from anywhere?** On the computer meetdo runs on, open the dashboard's **Links and settings** and press **Share publicly**. meetdo gets a free `https://…trycloudflare.com` address from Cloudflare (no account needed), and every join link and QR code switches to it, the presenter screen included. The address lasts while meetdo keeps running and changes each time you share. For a permanent address, put meetdo on a server and set `PUBLIC_URL`.
->
-> Without sharing, `localhost` only works on your own computer, so meetdo puts your computer's Wi-Fi address (for example `http://192.168.1.20:3000`) in the join link instead. Phones on the same Wi-Fi can join that way.
 
 > [!IMPORTANT]
 > **Back up your data folder** (`/data` in Docker). It holds every event and the secret key that protects your chat connections. If that key (`APP_SECRET`) is lost or changed, saved connection secrets can't be read and have to be entered again.
