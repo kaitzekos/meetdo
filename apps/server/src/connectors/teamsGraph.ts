@@ -449,7 +449,7 @@ export function describeGraphError(err: unknown, hookBase: string): string {
     return `Could not reach Microsoft (${err instanceof Error ? err.message : 'network error'}).`;
   if (err.message.startsWith('Microsoft sign-in failed')) return err.message;
   if (err.status === 401 || err.status === 403)
-    return `Microsoft Graph refused access (${err.status}: ${err.message}). Check admin consent for Chat.Read.All and Teams protected API approval.`;
+    return `Microsoft Graph refused access (${err.status}: ${err.message}). Check that the app has the Chat.Read.All application permission with admin consent.`;
   if (err.status === 404)
     return 'Microsoft Graph could not find that chat. Check the meeting chat id.';
   if (err.status === 400 && /validat/i.test(err.message))
@@ -457,7 +457,7 @@ export function describeGraphError(err: unknown, hookBase: string): string {
   return `Microsoft Graph error ${err.status}: ${err.message}`;
 }
 
-/** "Test connection": config shape, Microsoft sign-in, then one read of the chat (which needs the protected API approval). */
+/** "Test connection": config shape, Microsoft sign-in, then one read of the chat (which needs admin consent for Chat.Read.All). */
 export async function checkTeams(
   cfg: Partial<TeamsGraphConfig>,
   publicUrl: string | null,

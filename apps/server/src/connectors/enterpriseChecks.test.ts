@@ -40,13 +40,13 @@ describe('teams check', () => {
     ).toBe(true);
   });
 
-  it('points at consent and protected API approval when Graph refuses', async () => {
+  it('points at admin consent when Graph refuses', async () => {
     const r = await checkTeams(
       cfg,
       'https://meetdo.example.com',
       answer((u) => signIn(u, () => json({ error: { message: 'Forbidden' } }, 403))),
     );
-    expect(r).toEqual({ ok: false, detail: expect.stringMatching(/protected API approval/) });
+    expect(r).toEqual({ ok: false, detail: expect.stringMatching(/Chat\.Read\.All.*consent/) });
     const bad = await checkTeams(
       cfg,
       'https://meetdo.example.com',

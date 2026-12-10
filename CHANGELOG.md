@@ -19,6 +19,7 @@ All notable changes to meetdo are listed here. The format follows [Keep a Change
 - The README says plainly which chat sources have been tested against the real platform.
 - A host who opens meetdo on `localhost` now gets join links and QR codes with the computer's Wi-Fi address, so phones on the same network can join. A set `PUBLIC_URL` is used instead when there is one.
 - The README screenshots are retaken: the chat sources list matches the app, the join ticket shows a sample public address, and the analytics chart spreads the sample chat over time.
+- The Microsoft Teams source no longer asks you to request "protected API" access from Microsoft. That form is gone, and admin consent for `Chat.Read.All` is now the only approval step.
 
 ### Fixed
 

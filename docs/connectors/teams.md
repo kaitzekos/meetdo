@@ -5,7 +5,7 @@ The `teams-graph` connector reads the chat of one Teams meeting through
 Microsoft calls meetdo each time someone posts in the meeting chat. meetdo turns the message into plain text and
 passes it to nominations, Q&A and polls.
 
-If you can't get the approvals described below, use the browser extension instead. It reads the Teams chat panel
+If your organization won't grant the permission described below, use the browser extension instead. It reads the Teams chat panel
 from an operator's browser and needs no Microsoft setup.
 
 ## What it needs
@@ -14,8 +14,7 @@ from an operator's browser and needs no Microsoft setup.
 | --- | --- |
 | `PUBLIC_URL` set to the server's public **https** address | Microsoft only delivers notifications to public HTTPS endpoints. Without it the connector shows "Set PUBLIC_URL to this server's public https address". |
 | A Microsoft Entra app registration (tenant id, client id, client secret) | meetdo signs in as the app (client credentials, no user). |
-| Microsoft Graph application permission **`Chat.Read.All`** with **admin consent** | This is the permission Microsoft documents for subscribing to `/chats/{id}/messages` and reading a chat message with application permissions. |
-| **Protected API approval** from Microsoft | Teams APIs that read messages with application permissions are "protected APIs". Microsoft has to approve your app through [aka.ms/teamsgraph/requestaccess](https://aka.ms/teamsgraph/requestaccess) before calls succeed. Until then Graph answers 403 even with admin consent. Approval can take days or weeks, so apply well before the event. |
+| Microsoft Graph application permission **`Chat.Read.All`** with **admin consent** | This is the permission Microsoft documents for subscribing to `/chats/{id}/messages` and reading a chat message with application permissions. Without consent Graph answers 403. |
 | The meeting chat id (`19:meeting_…@thread.v2`) | Identifies the chat to watch. |
 
 Some notes on these requirements:
@@ -26,6 +25,11 @@ Some notes on these requirements:
   subscriptions it only works on the Graph beta endpoint. meetdo uses v1.0, so ask for `Chat.Read.All`.
 - **Licensing.** Microsoft stopped metering the Teams APIs on August 25, 2025. You don't need a billing setup or a
   `model=A`/`model=B` parameter.
+- **No Microsoft review.** Microsoft used to require a separate "protected API" request (the
+  `aka.ms/teamsgraph/requestaccess` form) before an app could read Teams messages with application permissions. That
+  link is gone. Microsoft's [Teams export API docs](https://learn.microsoft.com/en-us/microsoftteams/export-teams-content)
+  now say these protected APIs can be called once the app-only requirements are met, and that an administrator
+  approves the permission. Admin consent is the only approval step.
 - **Scope of `Chat.Read.All`.** It is a tenant-wide permission that can read every chat. Some organizations won't
   grant it to a third-party app. That is a policy decision, not a meetdo setting.
 
@@ -36,15 +40,13 @@ Some notes on these requirements:
 3. Under **API permissions**, add **Microsoft Graph → Application permissions → Chat.Read.All**, then **Grant admin
    consent**.
 4. Under **Certificates & secrets**, create a client secret and copy its **Value**.
-5. Request protected API access at [aka.ms/teamsgraph/requestaccess](https://aka.ms/teamsgraph/requestaccess) for
-   this app id.
-6. Find the meeting chat id. Any of these works:
+5. Find the meeting chat id. Any of these works:
    - Open the meeting chat in Teams on the web. The address contains `19:meeting_…@thread.v2`.
    - Take it from the meeting join link: `https://teams.microsoft.com/l/meetup-join/19%3ameeting_…%40thread.v2/…`.
      Decode `%3a` to `:` and `%40` to `@`.
    - As the organizer, run `GET /me/onlineMeetings?$filter=JoinWebUrl eq '{join link}'` in Graph Explorer and copy
      `chatInfo.threadId`.
-7. In the meetdo dashboard, go to **Sources → Microsoft Teams (Graph)** and enter the tenant id, client id, client
+6. In the meetdo dashboard, go to **Sources → Microsoft Teams (Graph)** and enter the tenant id, client id, client
    secret and chat id.
 
 The card shows **Connected** once Microsoft accepts the subscription, and **Receiving** when chat messages arrive.
