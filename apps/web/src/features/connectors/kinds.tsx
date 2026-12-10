@@ -489,20 +489,8 @@ export const connectorKinds: ConnectorKindUi[] = [
         <li>
           In the Entra admin center, register an app, add the Microsoft Graph{' '}
           <strong>application</strong> permission <strong>Chat.Read.All</strong> and press{' '}
-          <strong>Grant admin consent</strong>.
-        </li>
-        <li>
-          Reading chats with application permissions is a Teams protected API: request access from
-          Microsoft at{' '}
-          <a
-            className="underline"
-            href="https://aka.ms/teamsgraph/requestaccess"
-            target="_blank"
-            rel="noreferrer"
-          >
-            aka.ms/teamsgraph/requestaccess
-          </a>{' '}
-          and wait for approval before the event.
+          <strong>Grant admin consent</strong>. Chat.Read.All can read every chat in your
+          organization, so a Microsoft 365 admin has to approve it.
         </li>
         <li>
           Find the meeting chat id: open the meeting in Teams on the web, open its chat, and copy
