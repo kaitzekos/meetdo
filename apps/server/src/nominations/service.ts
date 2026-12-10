@@ -17,6 +17,7 @@ import {
   parseAliasList,
   type KnownNominee,
 } from '../domain/names';
+import { setActiveItem } from '../events/service';
 import { newId } from '../lib/crypto';
 import { noteActivity } from '../realtime/activity';
 import type { RawMessage } from '../ingest/service';
@@ -297,6 +298,8 @@ export function setRoundState(ctx: AppContext, roundId: string, state: RoundStat
   ctx.db.update(nominationRounds).set(patch).where(eq(nominationRounds.id, roundId)).run();
   ctx.bus.toStaff(round.eventId, 'nominations:rounds', listRounds(ctx, round.eventId));
   publish(ctx, round.eventId, roundId, true);
+  // Opening or resuming is when the room needs to see the count, as with a poll or a quiz lobby.
+  if (state === 'open') setActiveItem(ctx, round.eventId, { module: 'nominations', id: roundId });
   return toSummary({ ...round, ...patch });
 }
 

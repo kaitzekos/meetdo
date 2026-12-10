@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NormalizedChatMessage } from '@meetdo/shared';
-import { createEvent, deleteEvent } from '../events/service';
+import { createEvent, deleteEvent, getEvent, readActiveItem, setActiveItem } from '../events/service';
 import { ingestMessages } from '../ingest/service';
 import { testContext } from '../test/helpers';
 import { submissions } from '../db/schema';
@@ -148,6 +148,17 @@ describe('nominations from chat', () => {
 });
 
 describe('round lifecycle edge cases', () => {
+  it('puts a round on the presenter screen when it opens or resumes, not when it pauses', () => {
+    const { ctx, event, round } = setup();
+    const onScreen = () => readActiveItem(getEvent(ctx, event.id)!);
+    expect(onScreen()).toEqual({ module: 'nominations', id: round.id });
+    setActiveItem(ctx, event.id, { module: 'qa', id: 'top' });
+    setRoundState(ctx, round.id, 'paused');
+    expect(onScreen()).toEqual({ module: 'qa', id: 'top' });
+    setRoundState(ctx, round.id, 'open');
+    expect(onScreen()).toEqual({ module: 'nominations', id: round.id });
+  });
+
   it('does not crash when a round is deleted while a live update is pending', () => {
     vi.useFakeTimers();
     try {

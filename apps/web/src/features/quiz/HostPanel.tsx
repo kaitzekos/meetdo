@@ -13,6 +13,7 @@ import { ConfirmButton } from '../../components/ConfirmButton';
 import { ErrorText } from '../../components/ErrorText';
 import { InkBars } from '../../components/InkBars';
 import { api } from '../../lib/api';
+import { isOnPresenter, showOnPresenter } from '../../lib/presenter';
 import { useAction } from '../../lib/useAction';
 import { useRefocus } from '../../lib/useRefocus';
 import type { StaffSession } from '../../modules/types';
@@ -158,6 +159,7 @@ export function HostPanel({
       api(`/api/quizzes/${detail.id}/control`, { body: { action }, token: session.token }),
     );
   };
+  const onPresenter = isOnPresenter(session, 'quiz', detail.id);
   const last = live.index + 1 >= live.questionCount;
   const s = live.state;
   const nextButton = (primary: boolean) =>
@@ -254,20 +256,15 @@ export function HostPanel({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className="btn btn-sm"
-            aria-disabled={a.busy}
+            className={`btn btn-sm ${onPresenter ? 'bg-yellow text-on-ink' : ''}`}
+            aria-disabled={a.busy || onPresenter}
             onClick={() =>
-              a.run(() =>
-                api(`/api/events/${session.eventId}/active`, {
-                  method: 'PUT',
-                  body: { module: 'quiz', id: detail.id },
-                  token: session.token,
-                }),
-              )
+              !onPresenter &&
+              void a.run(() => showOnPresenter(session, { module: 'quiz', id: detail.id }))
             }
           >
             <MonitorUp size={16} aria-hidden />
-            Show on presenter screen
+            {onPresenter ? 'On the presenter screen' : 'Show on presenter'}
           </button>
           {s !== 'finished' && (
             <ConfirmButton
