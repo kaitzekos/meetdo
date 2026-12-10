@@ -16,6 +16,7 @@ import { ConfirmButton } from '../../components/ConfirmButton';
 import { ErrorText } from '../../components/ErrorText';
 import { Riso } from '../../components/Riso';
 import { api } from '../../lib/api';
+import { isOnPresenter, showOnPresenter } from '../../lib/presenter';
 import { useAction } from '../../lib/useAction';
 import type { AdminTab, StaffSession } from '../../modules/types';
 import { stateLabel, typeLabel, useStaffPolls } from './hooks';
@@ -50,10 +51,10 @@ function PollDetail({
   onDeleted(): void;
 }) {
   const a = useAction();
-  const active = session.hello.activeItem;
-  const onPresenter = active?.module === 'polls' && active.id === poll.id;
-  const call = (path: string, body: unknown = {}, method?: string) =>
-    a.run(() => api(path, { body, method, token: session.token }));
+  const onPresenter = isOnPresenter(session, 'polls', poll.id);
+  const call = (path: string, body: unknown = {}) =>
+    a.run(() => api(path, { body, token: session.token }));
+  const show = () => a.run(() => showOnPresenter(session, { module: 'polls', id: poll.id }));
   const chatToPolls = session.hello.settings.chatToPolls;
 
   return (
@@ -105,10 +106,7 @@ function PollDetail({
           type="button"
           className={`btn ${onPresenter ? 'bg-yellow text-on-ink' : ''}`}
           aria-disabled={a.busy || onPresenter}
-          onClick={() =>
-            !onPresenter &&
-            call(`/api/events/${session.eventId}/active`, { module: 'polls', id: poll.id }, 'PUT')
-          }
+          onClick={() => !onPresenter && void show()}
         >
           <MonitorUp size={18} aria-hidden />
           {onPresenter ? 'On the presenter screen' : 'Show on presenter'}
@@ -116,8 +114,7 @@ function PollDetail({
       </div>
       {poll.state === 'draft' && (
         <p className="-mt-2 text-sm text-ink-2">
-          Opening this poll closes any other open poll. The presenter screen shows it once it is
-          open.
+          Opening this poll closes any other open poll and puts this one on the presenter screen.
         </p>
       )}
       {poll.type === 'multiple_choice' && (

@@ -1,8 +1,9 @@
 import type { RoundState, RoundSummary } from '@meetdo/shared';
-import { Lock, Pause, Play, Square } from 'lucide-react';
+import { Lock, MonitorUp, Pause, Play, Square } from 'lucide-react';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { ErrorText } from '../../components/ErrorText';
 import { api } from '../../lib/api';
+import { isOnPresenter, showOnPresenter } from '../../lib/presenter';
 import { useAction } from '../../lib/useAction';
 import { useRefocus } from '../../lib/useRefocus';
 import type { StaffSession } from '../../modules/types';
@@ -32,12 +33,14 @@ export function RoundControls({ session, round }: { session: StaffSession; round
   const a = useAction();
   // Each state swaps the buttons, so focus moves to the new first one (or the section once locked).
   const { ref: focusRef, arm: armFocus } = useRefocus<HTMLElement>(round.state);
+  const onPresenter = isOnPresenter(session, 'nominations', round.id);
   const set = (state: RoundState) => {
     armFocus();
     return a.run(() =>
       api(`/api/rounds/${round.id}/state`, { body: { state }, token: session.token }),
     );
   };
+  const show = () => a.run(() => showOnPresenter(session, { module: 'nominations', id: round.id }));
 
   return (
     <section className="ticket p-4" aria-labelledby="round-controls" ref={focusRef} tabIndex={-1}>
@@ -103,6 +106,15 @@ export function RoundControls({ session, round }: { session: StaffSession; round
           )}
         </div>
       )}
+      <button
+        type="button"
+        className={`btn btn-sm mt-3 ${onPresenter ? 'bg-yellow text-on-ink' : ''}`}
+        aria-disabled={a.busy || onPresenter}
+        onClick={() => !onPresenter && void show()}
+      >
+        <MonitorUp size={16} aria-hidden />
+        {onPresenter ? 'On the presenter screen' : 'Show on presenter'}
+      </button>
       <p className="mt-3 text-sm text-ink-2">
         {round.state === 'open'
           ? 'Counting chat now. Each person’s latest nomination counts once.'
@@ -111,7 +123,7 @@ export function RoundControls({ session, round }: { session: StaffSession; round
             : round.state === 'closed'
               ? 'Closed: late messages are ignored. You can still fix the count before locking.'
               : round.state === 'draft'
-                ? 'Messages are only counted while the window is open.'
+                ? 'Messages are only counted while the window is open. Opening also puts this round on the presenter screen.'
                 : ''}
       </p>
       <ErrorText>{a.error}</ErrorText>

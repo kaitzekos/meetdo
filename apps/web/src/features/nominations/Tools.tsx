@@ -1,5 +1,5 @@
 import type { RoundSummary } from '@meetdo/shared';
-import { Copy, Download, FileText, MonitorUp, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, FileText, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { LinkRow } from '../../components/CopyButton';
@@ -171,23 +171,6 @@ export function RoundTools({
             url={overlayUrl}
             hint="Add as a browser source in OBS or StreamYard. The background is transparent. Add ?top=5 to show only the top five."
           />
-          <button
-            type="button"
-            className="btn btn-sm self-start"
-            aria-disabled={a.busy}
-            onClick={() =>
-              a.run(() =>
-                api(`/api/events/${session.eventId}/active`, {
-                  method: 'PUT',
-                  body: { module: 'nominations', id: round.id },
-                  token: session.token,
-                }),
-              )
-            }
-          >
-            <MonitorUp size={16} aria-hidden />
-            Show this round on the presenter screen
-          </button>
         </div>
       </details>
 

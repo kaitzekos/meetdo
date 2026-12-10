@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { NormalizedChatMessage, PollSummary } from '@meetdo/shared';
-import { createEvent, updateSettings } from '../events/service';
+import { createEvent, getEvent, readActiveItem, setActiveItem, updateSettings } from '../events/service';
 import { ingestMessages } from '../ingest/service';
 import { registerNominationsRouter } from '../nominations/router';
 import { createRound, setRoundState, snapshot as roundSnapshot } from '../nominations/service';
@@ -120,6 +120,17 @@ describe('one response per device', () => {
 });
 
 describe('staff controls', () => {
+  it('puts a poll on the presenter screen when it opens, and leaves the screen alone when it closes', () => {
+    const { ctx, event, poll } = setup();
+    const onScreen = () => readActiveItem(getEvent(ctx, event.id)!);
+    expect(onScreen()).toEqual({ module: 'polls', id: poll.id });
+    setActiveItem(ctx, event.id, { module: 'qa', id: 'top' });
+    setPollState(ctx, poll.id, 'closed');
+    expect(onScreen()).toEqual({ module: 'qa', id: 'top' });
+    setPollState(ctx, poll.id, 'open');
+    expect(onScreen()).toEqual({ module: 'polls', id: poll.id });
+  });
+
   it('keeps one poll open per event', () => {
     const { ctx, event, poll } = setup();
     const second = createPoll(ctx, event.id, { type: 'rating', title: 'Rate the venue' });

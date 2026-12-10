@@ -319,7 +319,7 @@ export function updatePoll(
   return summarize(ctx, requirePoll(ctx, pollId));
 }
 
-/** Opening a poll closes any other open poll in the event: one question at a time. */
+/** Opening a poll closes any other open poll in the event (one question at a time) and puts it on the presenter screen. */
 export function setPollState(
   ctx: AppContext,
   pollId: string,
@@ -345,6 +345,7 @@ export function setPollState(
     ctx.db.update(polls).set({ state: 'closed' }).where(eq(polls.id, pollId)).run();
   }
   publish(ctx, poll.eventId, pollId, true);
+  if (state === 'open') setActiveItem(ctx, poll.eventId, { module: 'polls', id: pollId });
   return summarize(ctx, requirePoll(ctx, pollId));
 }
 
