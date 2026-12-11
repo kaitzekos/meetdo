@@ -212,7 +212,7 @@ npm start       # start it on http://localhost:3000
 
 **3. Share it publicly.** In the dashboard, open **Links and settings** and press **Share publicly**.
 
-The first time, meetdo downloads Cloudflare's free tunnel program (`cloudflared`). That is normal and can take a minute. If your computer asks whether to allow it, allow it.
+The first time, meetdo downloads Cloudflare's free tunnel program (`cloudflared`). That is normal and can take a minute.
 
 **That's it.** meetdo gets a free `https://…trycloudflare.com` address from Cloudflare (no account needed), and every join link and QR code switches to it, the presenter screen included. People can now join from anywhere.
 
